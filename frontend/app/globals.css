@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+/* =========================================
+   1. Global Design Tokens
+   ========================================= */
+
+:root {
+  color-scheme: light;
+
+  /* Brand colors */
+  --primary: #006b3c;
+  --primary-hover: #005830;
+  --primary-deep: #004d2c;
+  --secondary: #16834d;
+  --primary-soft: #eaf5ee;
+
+  /* Background and text colors */
+  --background: #f8faf9;
+  --surface: #ffffff;
+  --foreground: #172b21;
+  --muted-foreground: #64748b;
+  --border: #e2e8e4;
+
+  /* Semantic colors */
+  --success: #166534;
+  --warning: #92400e;
+  --error: #b91c1c;
+  --info: #1d4ed8;
+
+  /* Border radius */
+  --radius: 0.75rem;
+}
+
+/* =========================================
+   2. Tailwind Theme Configuration
+   ========================================= */
+
+@theme inline {
+  /* Brand colors */
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-deep: var(--primary-deep);
+  --color-secondary: var(--secondary);
+  --color-primary-soft: var(--primary-soft);
+
+  /* Background and text colors */
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+
+  /* Semantic colors */
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-info: var(--info);
+
+  /* Default mixed-language font */
+  --font-sans:
+    var(--font-inter),
+    var(--font-hind-siliguri),
+    var(--font-noto-sans-bengali),
+    sans-serif;
+
+  /* Bengali typography */
+  --font-bengali:
+    var(--font-hind-siliguri),
+    var(--font-noto-sans-bengali),
+    sans-serif;
+
+  /* English typography */
+  --font-english:
+    var(--font-inter),
+    sans-serif;
+
+  /* Arabic typography */
+  --font-arabic:
+    var(--font-amiri),
+    serif;
+
+  /* Monospace typography */
+  --font-mono:
+    var(--font-geist-mono),
+    monospace;
+
+  /* Custom border radius */
+  --radius-card: var(--radius);
+}
+
+/* =========================================
+   3. Global Body Styling
+   ========================================= */
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+
+  font-family:
+    var(--font-inter),
+    var(--font-hind-siliguri),
+    var(--font-noto-sans-bengali),
+    sans-serif;
+
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.7;
+}
+
+/* =========================================
+   4. Language-specific Typography
+   ========================================= */
+
+:lang(ar) {
+  font-family: var(--font-amiri), serif;
+  line-height: 1.9;
+}
+
+/* =========================================
+   5. Responsive Typography
+   ========================================= */
+
+@media (min-width: 768px) {
+  body {
+    font-size: 18px;
+  }
+}
+
+/* =========================================
+   6. Text Selection
+   ========================================= */
+
+::selection {
+  background-color: var(--primary);
+  color: #ffffff;
+}
+
+/* =========================================
+   7. Keyboard Accessibility
+   ========================================= */
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+}
