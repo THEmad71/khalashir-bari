@@ -42,16 +42,12 @@ router = APIRouter(
     tags=["Donations"],
 )
 
-
 def require_preview_environment():
     if get_settings().app_env != "development":
-        # This checks the environment below as well,
-        # using the project's actual environment value.
-        if get_settings().app_env != "dev":
-            raise HTTPException(
-                status_code=503,
-                detail="Financial posting is not enabled.",
-            )
+        raise HTTPException(
+            status_code=503,
+            detail="Financial posting is not enabled.",
+        )
 
 
 def donation_snapshot(donation: Donation) -> dict:

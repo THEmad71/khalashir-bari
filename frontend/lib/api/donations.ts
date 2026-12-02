@@ -146,3 +146,35 @@ export async function voidDonation(
     throw error;
   }
 }
+
+export async function rejectDonation(
+  donationId: string,
+  reason: string,
+): Promise<Donation> {
+  const csrfToken = await getCsrfToken(true);
+
+  try {
+    return await apiRequest<Donation>(
+      `${DONATIONS_BASE}/${encodeURIComponent(donationId)}/verify`,
+      {
+        method: "POST",
+        headers: {
+          "X-CSRF-Token": csrfToken,
+        },
+        json: {
+          decision: "reject",
+          reason: reason.trim(),
+        },
+      },
+    );
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      error.status === 403
+    ) {
+      clearCsrfToken();
+    }
+
+    throw error;
+  }
+}

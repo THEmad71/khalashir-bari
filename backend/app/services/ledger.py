@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
-from uuid import UUID
+from uuid import UUID, uuid4
 from datetime import datetime, timezone
 import json
 
@@ -408,3 +408,216 @@ def find_existing_transaction(
         )
 
     return transaction
+
+
+def prepare_donation_posting(
+    db: Session,
+    *,
+    donation_id: UUID,
+    actor_id: UUID,
+    amount: Decimal,
+    occurred_at: datetime,
+    receiving_account_id: UUID,
+    income_account_id: UUID,
+) -> LedgerTransaction:
+
+    receiving_account = db.get(
+        FinancialAccount,
+        receiving_account_id,
+    )
+
+    income_account = db.get(
+        FinancialAccount,
+        income_account_id,
+    )
+
+    if (
+        receiving_account is None
+        or not receiving_account.is_active
+        or receiving_account.account_type != "asset"
+        or receiving_account.currency != "BDT"
+    ):
+        raise InvalidAccountError(
+            "Invalid receiving account."
+        )
+
+    if (
+        income_account is None
+        or not income_account.is_active
+        or income_account.account_type != "income"
+        or income_account.currency != "BDT"
+        or income_account.owner_id is not None
+    ):
+        raise InvalidAccountError(
+            "Invalid donation income account."
+        )
+
+    lines = build_balanced_transfer(
+        debit_account_id=receiving_account_id,
+        credit_account_id=income_account_id,
+        amount=amount,
+    )
+
+    description = f"Donation {donation_id}"
+    idempotency_key = f"donation:{donation_id}"
+
+    request_hash = build_request_hash(
+        transaction_type="donation",
+        description=description,
+        occurred_at=occurred_at,
+        lines=lines,
+        source_type="donation",
+        source_id=donation_id,
+    )
+
+    existing = find_existing_transaction(
+        db,
+        actor_id=actor_id,
+        idempotency_key=idempotency_key,
+        request_hash=request_hash,
+    )
+
+    if existing is not None:
+        return existing
+
+    transaction = LedgerTransaction(
+        reference_number=f"LT-{uuid4().hex.upper()}",
+        transaction_type="donation",
+        description=description,
+        status="draft",
+        source_type="donation",
+        source_id=donation_id,
+        idempotency_key=idempotency_key,
+        request_hash=request_hash,
+        created_by=actor_id,
+        occurred_at=occurred_at,
+    )
+
+    db.add(transaction)
+    db.flush()
+
+    for line in lines:
+        db.add(
+            LedgerEntry(
+                transaction_id=transaction.id,
+                account_id=line.account_id,
+                debit=line.debit,
+                credit=line.credit,
+            )
+        )
+
+    db.flush()
+
+    return transaction
+def get_financial_account(
+    db: Session,
+    code: str,
+) -> FinancialAccount:
+
+    account = db.scalar(
+        select(FinancialAccount).where(
+            FinancialAccount.code == code
+        )
+    )
+
+    if (
+        account is None
+        or not account.is_active
+        or account.currency != "BDT"
+    ):
+        raise InvalidAccountError(
+            f"Invalid financial account: {code}"
+        )
+
+    return account
+
+
+def get_donation_receiving_account(
+    db: Session,
+    *,
+    payment_method: str,
+    recorded_by: UUID,
+    recorder_role: str,
+) -> FinancialAccount:
+
+    if payment_method == "cash":
+
+        if recorder_role == "admin":
+            code = "ORG-CASH"
+
+        elif recorder_role == "volunteer":
+            code = f"VOL-{recorded_by.hex}"
+
+        else:
+            raise InvalidAccountError(
+                "Invalid recorder role."
+            )
+
+    elif payment_method == "mobile_banking":
+        code = "ORG-MOBILE"
+
+    elif payment_method == "bank_transfer":
+        code = "ORG-BANK"
+
+    else:
+        raise InvalidAccountError(
+            "Unsupported payment method."
+        )
+
+    account = get_financial_account(db, code)
+
+    expected_owner = (
+        recorded_by
+        if payment_method == "cash"
+        and recorder_role == "volunteer"
+        else None
+    )
+
+    if (
+        account.account_type != "asset"
+        or account.owner_id != expected_owner
+    ):
+        raise InvalidAccountError(
+            "Receiving account configuration is invalid."
+        )
+
+    return account
+
+def ensure_volunteer_cash_account(
+    db: Session,
+    *,
+    volunteer_id: UUID,
+) -> FinancialAccount:
+
+    code = f"VOL-{volunteer_id.hex}"
+
+    account = db.scalar(
+        select(FinancialAccount).where(
+            FinancialAccount.code == code
+        )
+    )
+
+    if account is None:
+        account = FinancialAccount(
+            code=code,
+            name="Volunteer Cash",
+            account_type="asset",
+            currency="BDT",
+            owner_id=volunteer_id,
+            is_active=True,
+        )
+
+        db.add(account)
+        db.flush()
+
+    if (
+        account.owner_id != volunteer_id
+        or account.account_type != "asset"
+        or account.currency != "BDT"
+        or not account.is_active
+    ):
+        raise InvalidAccountError(
+            "Invalid volunteer cash account."
+        )
+
+    return account

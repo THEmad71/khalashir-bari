@@ -14,6 +14,7 @@ import { useAuth } from "@/components/auth/auth-context";
 import {
   getDonation,
   voidDonation,
+  rejectDonation,
 } from "@/lib/api/donations";
 
 import { ApiError } from "@/lib/api/client";
@@ -84,6 +85,7 @@ function DonationDetails({ id }: { id: string }) {
 
   const [reason, setReason] = useState("");
   const [showCancel, setShowCancel] = useState(false);
+  const [action, setAction] = useState<"void" | "reject">("void");
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
   const [success, setSuccess] = useState("");
@@ -150,7 +152,7 @@ function DonationDetails({ id }: { id: string }) {
 
     if (reason.trim().length < 5 || reason.trim().length > 1000) {
       setActionError(
-        "Please enter a cancellation reason between 5 and 1000 characters.",
+        "Please enter a reason between 5 and 1000 characters.",
       );
       return;
     }
@@ -159,10 +161,10 @@ function DonationDetails({ id }: { id: string }) {
     setSaving(true);
 
     try {
-      const updated = await voidDonation(
-        id,
-        reason.trim(),
-      );
+      const updated =
+        action === "reject"
+          ? await rejectDonation(id, reason.trim())
+          : await voidDonation(id, reason.trim());
 
       setResult({
         id,
@@ -174,7 +176,9 @@ function DonationDetails({ id }: { id: string }) {
       setReason("");
 
       setSuccess(
-        "Donation record cancelled successfully. Its audit history has been preserved.",
+        action === "reject"
+          ? "Donation rejected successfully."
+          : "Donation record cancelled successfully. Its audit history has been preserved.",
       );
     } catch (error) {
       if (
@@ -442,30 +446,45 @@ function DonationDetails({ id }: { id: string }) {
               </h2>
 
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                Incorrect pending donations may be
+                Pending donations may be rejected or
                 cancelled. The original record and audit
                 history will remain in the database.
               </p>
 
               {!showCancel ? (
-                <button
-                  type="button"
-                  onClick={() => setShowCancel(true)}
-                  className="mt-5 min-h-12 rounded-xl border border-red-200 px-5 text-sm font-semibold text-red-700 hover:bg-red-50"
-                >
-                  Cancel Donation Record
-                </button>
+                <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAction("reject");
+                      setShowCancel(true);
+                    }}
+                    className="min-h-12 rounded-xl border border-amber-300 px-5 text-sm font-semibold text-amber-800 hover:bg-amber-50"
+                  >
+                    Reject Donation
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAction("void");
+                      setShowCancel(true);
+                    }}
+                    className="min-h-12 rounded-xl border border-red-200 px-5 text-sm font-semibold text-red-700 hover:bg-red-50"
+                  >
+                    Cancel Record
+                  </button>
+                </div>
               ) : (
                 <div className="mt-5 space-y-4 rounded-xl border border-red-200 bg-red-50 p-4">
                   <p className="text-sm font-semibold text-red-800">
-                    Confirm cancellation
+                    {action === "reject" ? "Confirm rejection" : "Confirm cancellation"}
                   </p>
 
                   <label
                     htmlFor="cancelReason"
                     className="block text-sm font-medium text-red-800"
                   >
-                    Reason for cancellation
+                    {action === "reject" ? "Reason for rejection" : "Reason for cancellation"}
                   </label>
 
                   <textarea
@@ -509,8 +528,10 @@ function DonationDetails({ id }: { id: string }) {
                       className="min-h-12 rounded-xl bg-red-700 px-5 text-sm font-semibold text-white disabled:opacity-50"
                     >
                       {saving
-                        ? "Cancelling..."
-                        : "Confirm Cancellation"}
+                        ? "Processing..."
+                        : action === "reject"
+                          ? "Confirm Rejection"
+                          : "Confirm Cancellation"}
                     </button>
 
                     <button
