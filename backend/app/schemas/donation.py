@@ -1,6 +1,7 @@
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import (
@@ -18,7 +19,10 @@ from app.models.enums import (
 
 
 class DonationCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
 
     donor_name: str = Field(
         min_length=2,
@@ -30,14 +34,17 @@ class DonationCreate(BaseModel):
         max_length=20,
     )
 
+    is_anonymous: bool = False
+    publish_donor_name: bool = False
+
     amount: Decimal = Field(
         gt=0,
-        max_digits=12,
+        max_digits=14,
         decimal_places=2,
+        le=Decimal("999999999999.99"),
     )
 
     category: DonationCategory
-
     payment_method: PaymentMethod
 
     transaction_id: str | None = Field(
@@ -52,178 +59,134 @@ class DonationCreate(BaseModel):
         max_length=2000,
     )
 
-    @field_validator("donor_name")
-    @classmethod
-    def validate_donor_name(cls, value: str) -> str:
-        value = value.strip()
-
-        if len(value) < 2:
-            raise ValueError("Donor name is too short.")
-
-        return value
-
     @field_validator(
         "donor_phone",
-        "transaction_id",
         "notes",
     )
     @classmethod
-    def normalize_optional_fields(
-        cls,
-        value: str | None,
-    ) -> str | None:
-        if value is None:
+    def normalize_optional_fields(cls, value):
+        return value or None
+
+    @field_validator("transaction_id")
+    @classmethod
+    def normalize_transaction_id(cls, value):
+        if not value:
             return None
 
-        value = value.strip()
-
-        return value or None
+        return value.strip().upper()
 
     @field_validator("donation_date")
     @classmethod
-    def validate_donation_date(
-        cls,
-        value: datetime,
-    ) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
+    def validate_donation_date(cls, value):
+        if (
+            value.tzinfo is None
+            or value.utcoffset() is None
+        ):
             raise ValueError(
-                "Donation date must include timezone information."
+                "Donation date must include timezone."
             )
 
         return value
 
-
-class DonationUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    donor_name: str | None = Field(
-        default=None,
-        min_length=2,
-        max_length=150,
-    )
-
-    donor_phone: str | None = Field(
-        default=None,
-        max_length=20,
-    )
-
-    amount: Decimal | None = Field(
-        default=None,
-        gt=0,
-        max_digits=12,
-        decimal_places=2,
-    )
-
-    category: DonationCategory | None = None
-
-    payment_method: PaymentMethod | None = None
-
-    transaction_id: str | None = Field(
-        default=None,
-        max_length=100,
-    )
-
-    donation_date: datetime | None = None
-
-    notes: str | None = Field(
-        default=None,
-        max_length=2000,
-    )
-
     @model_validator(mode="after")
-    def validate_update_fields(self):
-        if not self.model_fields_set:
+    def validate_donation(self):
+        if (
+            self.is_anonymous
+            and self.publish_donor_name
+        ):
             raise ValueError(
-                "At least one field must be provided."
+                "Anonymous donor names cannot be published."
+            )
+
+        if (
+            self.payment_method != PaymentMethod.CASH
+            and not self.transaction_id
+        ):
+            raise ValueError(
+                "Transaction reference is required."
+            )
+
+        if (
+            self.payment_method == PaymentMethod.CASH
+            and self.transaction_id
+        ):
+            raise ValueError(
+                "Cash donations cannot have a payment reference."
             )
 
         return self
 
-    @field_validator("donor_name")
-    @classmethod
-    def validate_donor_name(
-        cls,
-        value: str | None,
-    ) -> str | None:
-        if value is None:
-            return None
 
-        value = value.strip()
-
-        if len(value) < 2:
-            raise ValueError("Donor name is too short.")
-
-        return value
-
-    @field_validator(
-        "donor_phone",
-        "transaction_id",
-        "notes",
+class DonationUpdate(DonationCreate):
+    reason: str = Field(
+        min_length=5,
+        max_length=1000,
     )
-    @classmethod
-    def normalize_optional_fields(
-        cls,
-        value: str | None,
-    ) -> str | None:
-        if value is None:
-            return None
-
-        value = value.strip()
-
-        return value or None
-
-    @field_validator("donation_date")
-    @classmethod
-    def validate_donation_date(
-        cls,
-        value: datetime | None,
-    ) -> datetime | None:
-        if value is None:
-            return None
-
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError(
-                "Donation date must include timezone information."
-            )
-
-        return value
 
 
 class DonationVoidRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
 
     reason: str = Field(
         min_length=5,
         max_length=1000,
     )
 
-    @field_validator("reason")
-    @classmethod
-    def validate_reason(cls, value: str) -> str:
-        value = value.strip()
 
-        if len(value) < 5:
-            raise ValueError(
-                "Void reason must contain at least 5 characters."
-            )
+class DonationVerificationRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
 
-        return value
+    decision: Literal["verify", "reject"]
+
+    reason: str | None = Field(
+        default=None,
+        max_length=1000,
+    )
+
+    @model_validator(mode="after")
+    def validate_decision(self):
+        if self.decision == "reject":
+            if not self.reason or len(self.reason) < 5:
+                raise ValueError(
+                    "A rejection reason is required."
+                )
+
+        return self
 
 
 class DonationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+
     donor_name: str
     donor_phone: str | None
+
+    is_anonymous: bool
+    publish_donor_name: bool
+
     amount: Decimal
     currency: str
+
     category: str
     payment_method: str
     transaction_id: str | None
+
     donation_date: datetime
     receipt_number: str
     recorded_by: UUID
+
+    verification_status: str
+    verified_by: UUID | None
+    verified_at: datetime | None
+
+    ledger_transaction_id: UUID | None
 
     is_voided: bool
     voided_at: datetime | None
@@ -231,6 +194,7 @@ class DonationResponse(BaseModel):
     void_reason: str | None
 
     notes: str | None
+
     created_at: datetime
     updated_at: datetime
 

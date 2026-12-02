@@ -1,8 +1,7 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal
-from uuid import UUID
-import secrets
+from uuid import UUID, uuid4
 
 from fastapi import (
     APIRouter,
@@ -12,7 +11,7 @@ from fastapi import (
     status,
 )
 from sqlalchemy import func, or_, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -20,6 +19,7 @@ from app.api.deps import (
     require_admin,
     require_csrf,
 )
+from app.core.config import get_settings
 from app.db.session import get_db
 from app.models import (
     Donation,
@@ -32,6 +32,7 @@ from app.schemas.donation import (
     DonationListResponse,
     DonationResponse,
     DonationUpdate,
+    DonationVerificationRequest,
     DonationVoidRequest,
 )
 
@@ -42,57 +43,21 @@ router = APIRouter(
 )
 
 
-def generate_receipt_number() -> str:
-    """Generate a cryptographically random receipt number."""
-    return f"KB-{secrets.token_hex(8).upper()}"
-
-
-def json_safe(value):
-    """Convert values into JSON-compatible representations."""
-    if isinstance(value, dict):
-        return {
-            key: json_safe(item)
-            for key, item in value.items()
-        }
-
-    if isinstance(value, list):
-        return [json_safe(item) for item in value]
-
-    if isinstance(value, (UUID, datetime)):
-        return str(value)
-
-    if isinstance(value, Decimal):
-        return str(value)
-
-    return value
+def require_preview_environment():
+    if get_settings().app_env != "development":
+        # This checks the environment below as well,
+        # using the project's actual environment value.
+        if get_settings().app_env != "dev":
+            raise HTTPException(
+                status_code=503,
+                detail="Financial posting is not enabled.",
+            )
 
 
 def donation_snapshot(donation: Donation) -> dict:
-    """Capture relevant donation fields for audit history."""
-    return {
-        "donor_name": donation.donor_name,
-        "donor_phone": donation.donor_phone,
-        "amount": str(donation.amount),
-        "currency": donation.currency,
-        "category": donation.category,
-        "payment_method": donation.payment_method,
-        "transaction_id": donation.transaction_id,
-        "donation_date": donation.donation_date.isoformat(),
-        "receipt_number": donation.receipt_number,
-        "is_voided": donation.is_voided,
-        "voided_at": (
-            donation.voided_at.isoformat()
-            if donation.voided_at
-            else None
-        ),
-        "voided_by": (
-            str(donation.voided_by)
-            if donation.voided_by
-            else None
-        ),
-        "void_reason": donation.void_reason,
-        "notes": donation.notes,
-    }
+    return DonationResponse.model_validate(
+        donation
+    ).model_dump(mode="json")
 
 
 def record_audit(
@@ -103,32 +68,91 @@ def record_audit(
     old_values: dict | None = None,
     new_values: dict | None = None,
     reason: str | None = None,
-) -> None:
-    """Add an audit event to the current database transaction."""
-
+):
     db.add(
         DonationAuditLog(
             donation_id=donation.id,
             actor_id=actor.id,
             action=action,
-            old_values=json_safe(old_values),
-            new_values=json_safe(new_values),
+            old_values=old_values,
+            new_values=new_values,
             reason=reason,
         )
     )
 
 
-def commit_transaction(db: Session) -> None:
-    """Commit changes and translate integrity errors safely."""
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
+def handle_database_error(
+    db: Session,
+    error: DBAPIError,
+):
+    db.rollback()
+
+    original = error.orig
+    sqlstate = getattr(original, "sqlstate", None)
+
+    if (
+        not sqlstate
+        and original.args
+        and isinstance(original.args[0], dict)
+    ):
+        sqlstate = original.args[0].get("C")
+
+    if sqlstate == "23505":
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
+            status_code=409,
+            detail="A duplicate donation reference exists.",
+        ) from error
+
+    raise error
+
+
+def scoped_statement(current_user: User):
+    statement = select(Donation)
+
+    if current_user.role != "admin":
+        statement = statement.where(
+            Donation.recorded_by == current_user.id
+        )
+
+    return statement
+
+
+def find_donation(
+    db: Session,
+    donation_id: UUID,
+    current_user: User,
+    lock: bool = False,
+):
+    statement = scoped_statement(
+        current_user
+    ).where(
+        Donation.id == donation_id
+    )
+
+    if lock:
+        statement = statement.with_for_update()
+
+    donation = db.scalar(statement)
+
+    if donation is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Donation not found.",
+        )
+
+    return donation
+
+
+def require_pending(donation: Donation):
+    if (
+        donation.is_voided
+        or donation.verification_status != "pending"
+    ):
+        raise HTTPException(
+            status_code=409,
             detail=(
-                "The operation conflicts with an existing "
-                "financial record."
+                "Only active pending donations "
+                "can be modified."
             ),
         )
 
@@ -144,25 +168,20 @@ def create_donation(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Create a donation. Admin and volunteers are allowed."""
+    require_preview_environment()
 
     donation = Donation(
-        donor_name=payload.donor_name,
-        donor_phone=payload.donor_phone,
-        amount=payload.amount,
+        **payload.model_dump(mode="python"),
         currency="BDT",
-        category=payload.category.value,
-        payment_method=payload.payment_method.value,
-        transaction_id=payload.transaction_id,
-        donation_date=payload.donation_date,
-        receipt_number=generate_receipt_number(),
+        receipt_number=f"KB-{uuid4().hex.upper()}",
         recorded_by=current_user.id,
-        notes=payload.notes,
+        verification_status="pending",
     )
 
     try:
         db.add(donation)
         db.flush()
+        db.refresh(donation)
 
         record_audit(
             db=db,
@@ -172,11 +191,10 @@ def create_donation(
             new_values=donation_snapshot(donation),
         )
 
-        commit_transaction(db)
-        db.refresh(donation)
+        db.commit()
 
-    except HTTPException:
-        raise
+    except DBAPIError as error:
+        handle_database_error(db, error)
 
     except Exception:
         db.rollback()
@@ -192,44 +210,54 @@ def create_donation(
 def list_donations(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    search: str | None = Query(default=None, max_length=150),
+    search: str | None = Query(
+        default=None,
+        max_length=150,
+    ),
+    verification_status: str | None = Query(
+        default=None,
+        pattern="^(pending|verified|rejected)$",
+    ),
     include_voided: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Return paginated donation records."""
-
-    statement = select(Donation)
-    if current_user.role != "admin":
-        statement = statement.where(
-            Donation.recorded_by == current_user.id
-        )
+    statement = scoped_statement(current_user)
 
     if not include_voided:
         statement = statement.where(
             Donation.is_voided.is_(False)
         )
 
-    if search:
-        search_term = f"%{search.strip()}%"
+    if verification_status:
+        statement = statement.where(
+            Donation.verification_status
+            == verification_status
+        )
+
+    if search and search.strip():
+        term = f"%{search.strip()}%"
 
         statement = statement.where(
             or_(
-                Donation.donor_name.ilike(search_term),
-                Donation.receipt_number.ilike(search_term),
-                Donation.transaction_id.ilike(search_term),
+                Donation.donor_name.ilike(term),
+                Donation.receipt_number.ilike(term),
+                Donation.transaction_id.ilike(term),
             )
         )
 
     total = db.scalar(
         select(func.count()).select_from(
-            statement.order_by(None).subquery()
+            statement.subquery()
         )
     ) or 0
 
     items = db.scalars(
         statement
-        .order_by(Donation.donation_date.desc())
+        .order_by(
+            Donation.donation_date.desc(),
+            Donation.id.desc(),
+        )
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
@@ -242,16 +270,13 @@ def list_donations(
     )
 
 
-@router.get(
-    "/summary",
-)
+@router.get("/summary")
 def donation_summary(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Return financial totals excluding voided donations."""
-
     statement = select(
+        Donation.verification_status,
         func.count(Donation.id),
         func.coalesce(
             func.sum(Donation.amount),
@@ -260,19 +285,36 @@ def donation_summary(
     ).where(
         Donation.is_voided.is_(False)
     )
+
     if current_user.role != "admin":
         statement = statement.where(
-        Donation.recorded_by == current_user.id
-    )
-    total_count, total_amount = db.execute(
-        statement
-    ).one()
+            Donation.recorded_by == current_user.id
+        )
 
-    return {
-        "total_donations": total_count,
-        "total_amount": total_amount,
+    rows = db.execute(
+        statement.group_by(
+            Donation.verification_status
+        )
+    ).all()
+
+    result = {
+        "pending_count": 0,
+        "pending_amount": "0.00",
+        "verified_count": 0,
+        "verified_amount": "0.00",
+        "rejected_count": 0,
+        "rejected_amount": "0.00",
         "currency": "BDT",
     }
+
+    for verification, count, amount in rows:
+        result[f"{verification}_count"] = count
+        result[f"{verification}_amount"] = format(
+            amount,
+            ".2f",
+        )
+
+    return result
 
 
 @router.get(
@@ -284,24 +326,11 @@ def get_donation(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Retrieve a donation by UUID."""
-
-    donation = db.get(Donation, donation_id)
-
-    if donation is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Donation not found.",
-        )
-    if (
-         current_user.role != "admin"
-             and donation.recorded_by != current_user.id
-        ):
-        raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail="Donation not found.",
+    return find_donation(
+        db,
+        donation_id,
+        current_user,
     )
-    return donation
 
 
 @router.patch(
@@ -315,59 +344,106 @@ def update_donation(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
-    """Update a donation. Administrators only."""
+    require_preview_environment()
 
-    donation = db.scalar(
-        select(Donation)
-        .where(Donation.id == donation_id)
-        .with_for_update()
+    donation = find_donation(
+        db,
+        donation_id,
+        current_user,
+        lock=True,
     )
 
-    if donation is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Donation not found.",
-        )
-
-    if donation.is_voided:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Voided donations cannot be modified.",
-        )
+    require_pending(donation)
 
     old_values = donation_snapshot(donation)
 
-    updates = payload.model_dump(exclude_unset=True)
-
-    for field, value in updates.items():
-        if field in {"category", "payment_method"}:
-            value = value.value
-
-        setattr(donation, field, value)
-
-    new_values = donation_snapshot(donation)
-
-    if old_values == new_values:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No changes were provided.",
+    try:
+        updates = payload.model_dump(
+            exclude={"reason"}
         )
 
-    try:
+        for field, value in updates.items():
+            setattr(donation, field, value)
+
+        db.flush()
+        db.refresh(donation)
+
         record_audit(
             db=db,
             donation=donation,
             actor=current_user,
             action="updated",
             old_values=old_values,
-            new_values=new_values,
+            new_values=donation_snapshot(donation),
+            reason=payload.reason,
         )
 
-        commit_transaction(db)
+        db.commit()
+
+    except DBAPIError as error:
+        handle_database_error(db, error)
+
+    except Exception:
+        db.rollback()
+        raise
+
+    return donation
+
+
+@router.post(
+    "/{donation_id}/verify",
+    response_model=DonationResponse,
+    dependencies=[Depends(require_csrf)],
+)
+def verify_donation(
+    donation_id: UUID,
+    payload: DonationVerificationRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    require_preview_environment()
+
+    donation = find_donation(
+        db,
+        donation_id,
+        current_user,
+        lock=True,
+    )
+
+    require_pending(donation)
+
+    if payload.decision == "verify":
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Verification requires financial "
+                "ledger integration."
+            ),
+        )
+
+    old_values = donation_snapshot(donation)
+
+    try:
+        donation.verification_status = "rejected"
+        donation.verified_by = current_user.id
+        donation.verified_at = datetime.now(
+            timezone.utc
+        )
+
+        db.flush()
         db.refresh(donation)
 
-    except HTTPException:
-        raise
+        record_audit(
+            db=db,
+            donation=donation,
+            actor=current_user,
+            action="rejected",
+            old_values=old_values,
+            new_values=donation_snapshot(donation),
+            reason=payload.reason,
+        )
+
+        db.commit()
 
     except Exception:
         db.rollback()
@@ -387,51 +463,41 @@ def void_donation(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
-    """Void a donation without deleting its financial history."""
+    require_preview_environment()
 
-    donation = db.scalar(
-        select(Donation)
-        .where(Donation.id == donation_id)
-        .with_for_update()
+    donation = find_donation(
+        db,
+        donation_id,
+        current_user,
+        lock=True,
     )
 
-    if donation is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Donation not found.",
-        )
-
-    if donation.is_voided:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Donation has already been voided.",
-        )
+    require_pending(donation)
 
     old_values = donation_snapshot(donation)
 
-    donation.is_voided = True
-    donation.voided_at = datetime.now(timezone.utc)
-    donation.voided_by = current_user.id
-    donation.void_reason = payload.reason
-
-    new_values = donation_snapshot(donation)
-
     try:
+        donation.is_voided = True
+        donation.voided_at = datetime.now(
+            timezone.utc
+        )
+        donation.voided_by = current_user.id
+        donation.void_reason = payload.reason
+
+        db.flush()
+        db.refresh(donation)
+
         record_audit(
             db=db,
             donation=donation,
             actor=current_user,
             action="voided",
             old_values=old_values,
-            new_values=new_values,
+            new_values=donation_snapshot(donation),
             reason=payload.reason,
         )
 
-        commit_transaction(db)
-        db.refresh(donation)
-
-    except HTTPException:
-        raise
+        db.commit()
 
     except Exception:
         db.rollback()
@@ -449,22 +515,19 @@ def get_donation_audit(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
-    """Retrieve audit history. Administrators only."""
+    find_donation(
+        db,
+        donation_id,
+        current_user,
+    )
 
-    donation = db.get(Donation, donation_id)
-
-    if donation is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Donation not found.",
-        )
-
-    logs = db.scalars(
+    return db.scalars(
         select(DonationAuditLog)
         .where(
-            DonationAuditLog.donation_id == donation_id
+            DonationAuditLog.donation_id
+            == donation_id
         )
-        .order_by(DonationAuditLog.created_at.desc())
+        .order_by(
+            DonationAuditLog.created_at.desc()
+        )
     ).all()
-
-    return logs

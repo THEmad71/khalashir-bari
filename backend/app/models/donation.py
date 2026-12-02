@@ -39,22 +39,55 @@ class Donation(Base):
             name="valid_currency",
         ),
         CheckConstraint(
-            "category IN ('general', 'education', 'health', "
-            "'relief', 'community_development', 'other')",
+            "category IN ('general', 'education', "
+            "'health', 'relief', "
+            "'community_development', 'other')",
             name="valid_category",
         ),
         CheckConstraint(
-            "payment_method IN ('cash', 'bank_transfer', "
-            "'mobile_banking', 'other')",
+            "payment_method IN ('cash', "
+            "'mobile_banking', 'bank_transfer', 'other')",
             name="valid_payment_method",
         ),
         CheckConstraint(
-            "(is_voided = false AND voided_at IS NULL "
-            "AND voided_by IS NULL AND void_reason IS NULL) "
-            "OR (is_voided = true AND voided_at IS NOT NULL "
+            "verification_status IN "
+            "('pending', 'verified', 'rejected')",
+            name="valid_verification_status",
+        ),
+        CheckConstraint(
+            "(verification_status = 'pending' "
+            "AND verified_by IS NULL "
+            "AND verified_at IS NULL "
+            "AND ledger_transaction_id IS NULL) OR "
+            "(verification_status = 'verified' "
+            "AND verified_by IS NOT NULL "
+            "AND verified_at IS NOT NULL "
+            "AND ledger_transaction_id IS NOT NULL) OR "
+            "(verification_status = 'rejected' "
+            "AND verified_by IS NOT NULL "
+            "AND verified_at IS NOT NULL "
+            "AND ledger_transaction_id IS NULL)",
+            name="valid_verification_state",
+        ),
+        CheckConstraint(
+            "NOT (is_anonymous AND publish_donor_name)",
+            name="valid_privacy_state",
+        ),
+        CheckConstraint(
+            "(is_voided = false "
+            "AND voided_at IS NULL "
+            "AND voided_by IS NULL "
+            "AND void_reason IS NULL) OR "
+            "(is_voided = true "
+            "AND voided_at IS NOT NULL "
             "AND voided_by IS NOT NULL "
             "AND void_reason IS NOT NULL)",
             name="valid_void_state",
+        ),
+        CheckConstraint(
+            "payment_method = 'cash' "
+            "OR transaction_id IS NOT NULL",
+            name="required_payment_reference",
         ),
         Index(
             "ix_donations_donation_date",
@@ -65,12 +98,12 @@ class Donation(Base):
             "category",
         ),
         Index(
-            "ix_donations_donor_name",
-            "donor_name",
-        ),
-        Index(
             "ix_donations_recorded_by",
             "recorded_by",
+        ),
+        Index(
+            "ix_donations_verification_status",
+            "verification_status",
         ),
         Index(
             "uq_donations_payment_transaction",
@@ -83,15 +116,11 @@ class Donation(Base):
         ),
     )
 
-    # Primary Key
-
     id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True),
         primary_key=True,
         default=uuid4,
     )
-
-    # Donor Information
 
     donor_name: Mapped[str] = mapped_column(
         String(150),
@@ -103,10 +132,22 @@ class Donation(Base):
         nullable=True,
     )
 
-    # Financial Information
+    is_anonymous: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=false(),
+        nullable=False,
+    )
+
+    publish_donor_name: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=false(),
+        nullable=False,
+    )
 
     amount: Mapped[Decimal] = mapped_column(
-        Numeric(12, 2),
+        Numeric(14, 2),
         nullable=False,
     )
 
@@ -132,8 +173,6 @@ class Donation(Base):
         nullable=True,
     )
 
-    # Donation Information
-
     donation_date: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -145,18 +184,39 @@ class Donation(Base):
         nullable=False,
     )
 
-    # Record Ownership
-
     recorded_by: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey(
-            "users.id",
-            ondelete="RESTRICT",
-        ),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
     )
 
-    # Void Information
+    verification_status: Mapped[str] = mapped_column(
+        String(20),
+        default="pending",
+        server_default="pending",
+        nullable=False,
+    )
+
+    verified_by: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+
+    verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    ledger_transaction_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey(
+            "ledger_transactions.id",
+            ondelete="RESTRICT",
+        ),
+        unique=True,
+        nullable=True,
+    )
 
     is_voided: Mapped[bool] = mapped_column(
         Boolean,
@@ -172,10 +232,7 @@ class Donation(Base):
 
     voided_by: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True),
-        ForeignKey(
-            "users.id",
-            ondelete="RESTRICT",
-        ),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=True,
     )
 
@@ -184,14 +241,10 @@ class Donation(Base):
         nullable=True,
     )
 
-    # Additional Information
-
     notes: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
     )
-
-    # Timestamps
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
