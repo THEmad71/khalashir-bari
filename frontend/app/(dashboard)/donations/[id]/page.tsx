@@ -1,5 +1,5 @@
 "use client";
-
+import { previewDonationPosting } from "@/lib/api/donations";
 import {
   useEffect,
   useRef,
@@ -138,6 +138,40 @@ function DonationDetails({ id }: { id: string }) {
     };
   }, [id]);
 
+  async function handlePostingPreview() {
+  if (
+    !canCancel ||
+    donation?.payment_method !== "cash" ||
+    savingRef.current ||
+    uncertain
+  ) {
+    return;
+  }
+
+  savingRef.current = true;
+  setSaving(true);
+  setSuccess("");
+  setActionError("");
+
+  try {
+    const result = await previewDonationPosting(id);
+
+    setSuccess(
+      `${result.message} Amount: ৳${result.amount}. ` +
+      `Account: ${result.receiving_account}. ` +
+      `Fund: ${result.income_account}.`,
+    );
+  } catch (error) {
+    setSuccess(
+      error instanceof ApiError
+        ? `Preview failed: ${error.message}`
+        : "Posting preview failed.",
+    );
+  } finally {
+    savingRef.current = false;
+    setSaving(false);
+  }
+  }
   async function handleCancel() {
     if (
       !canCancel ||
@@ -438,6 +472,17 @@ function DonationDetails({ id }: { id: string }) {
           )}
 
           {/* Administrator Actions */}
+
+          {donation.payment_method === "cash" && (
+            <button
+              type="button"
+              onClick={() => void handlePostingPreview()}
+              disabled={saving || uncertain}
+              className="mt-5 min-h-12 w-full rounded-xl bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+            >
+              {saving ? "Processing..." : "Preview Cash Posting"}
+            </button>
+          )}
 
           {canCancel && (
             <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6">

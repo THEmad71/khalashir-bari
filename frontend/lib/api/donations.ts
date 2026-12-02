@@ -178,3 +178,26 @@ export async function rejectDonation(
     throw error;
   }
 }
+export interface PostingPreview {
+  success: boolean;
+  amount: string;
+  receiving_account: string;
+  income_account: string;
+  message: string;
+}
+
+export async function previewDonationPosting(
+  donationId: string,
+): Promise<PostingPreview> {
+  const csrfToken = await getCsrfToken(true);
+
+  return apiRequest<PostingPreview>(
+    `${DONATIONS_BASE}/${encodeURIComponent(donationId)}/posting-preview`,
+    {
+      method: "POST",
+      headers: {
+        "X-CSRF-Token": csrfToken,
+      },
+    },
+  );
+}

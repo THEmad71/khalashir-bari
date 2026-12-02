@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
@@ -509,6 +508,7 @@ def prepare_donation_posting(
     db.flush()
 
     return transaction
+
 def get_financial_account(
     db: Session,
     code: str,
@@ -583,6 +583,7 @@ def get_donation_receiving_account(
 
     return account
 
+
 def ensure_volunteer_cash_account(
     db: Session,
     *,
@@ -618,6 +619,79 @@ def ensure_volunteer_cash_account(
     ):
         raise InvalidAccountError(
             "Invalid volunteer cash account."
+        )
+
+    return account
+
+
+def finalize_transaction(
+    db: Session,
+    transaction: LedgerTransaction,
+) -> LedgerTransaction:
+
+    if transaction.status == "posted":
+        return transaction
+
+    if transaction.status != "draft":
+        raise LedgerError(
+            "Invalid transaction status."
+        )
+
+    entries = db.scalars(
+        select(LedgerEntry).where(
+            LedgerEntry.transaction_id == transaction.id
+        )
+    ).all()
+
+    lines = [
+        LedgerLine(
+            account_id=entry.account_id,
+            debit=entry.debit,
+            credit=entry.credit,
+        )
+        for entry in entries
+    ]
+
+    validate_ledger_lines(lines)
+
+    transaction.status = "posted"
+    transaction.posted_at = datetime.now(timezone.utc)
+
+    db.flush()
+
+    return transaction
+
+
+DONATION_INCOME_ACCOUNTS = {
+    "general": "INCOME-GENERAL",
+    "education": "INCOME-EDUCATION",
+    "health": "INCOME-HEALTH",
+    "relief": "INCOME-RELIEF",
+    "community_development": "INCOME-COMMUNITY",
+    "other": "INCOME-OTHER",
+}
+
+
+def get_donation_income_account(
+    db: Session,
+    category: str,
+) -> FinancialAccount:
+
+    code = DONATION_INCOME_ACCOUNTS.get(category)
+
+    if code is None:
+        raise InvalidAccountError(
+            "Invalid donation category."
+        )
+
+    account = get_financial_account(db, code)
+
+    if (
+        account.account_type != "income"
+        or account.owner_id is not None
+    ):
+        raise InvalidAccountError(
+            "Invalid income account."
         )
 
     return account
