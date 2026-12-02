@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -7,7 +6,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-
+import Link from "next/link";
 import { ApiError } from "@/lib/api/client";
 
 import {
@@ -1821,11 +1820,14 @@ export default function DonationsPage() {
 
                       <td className="max-w-56 px-5 py-4">
 
-                        <p className="break-words font-semibold">
+                        <Link
+                          href={`/donations/${donation.id}`}
+                          className="break-words font-semibold text-primary hover:underline focus-visible:underline"
+                        >
                           {donation.is_anonymous
                             ? "Anonymous"
                             : donation.donor_name}
-                        </p>
+                        </Link>
 
                         <p
                           title={donation.receipt_number}
@@ -1894,11 +1896,14 @@ export default function DonationsPage() {
 
                     <div className="min-w-0">
 
-                      <h3 className="break-words font-semibold">
+                      <Link
+                        href={`/donations/${donation.id}`}
+                        className="break-words font-semibold text-primary hover:underline focus-visible:underline"
+                      >
                         {donation.is_anonymous
                           ? "Anonymous"
                           : donation.donor_name}
-                      </h3>
+                      </Link>
 
                       <p className="mt-1 break-all text-xs text-muted-foreground">
                         {donation.receipt_number}
