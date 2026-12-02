@@ -16,3 +16,8 @@ class HealthResponse(BaseModel):
 class OrganizationResponse(BaseModel):
     name_bn: str
     name_en: str
+
+
+class ReadinessResponse(BaseModel):
+    status: Literal["ready", "not_ready"]
+    database: Literal["connected", "unavailable"]

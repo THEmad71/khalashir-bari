@@ -1,9 +1,10 @@
+
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Keep advanced cache rendering disabled
+  // while building the authentication system.
+
   turbopack: {
     rules: {
       "*.css": {
