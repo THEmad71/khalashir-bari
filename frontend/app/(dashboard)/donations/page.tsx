@@ -13,7 +13,11 @@ import {
   createDonation,
   getDonations,
   getDonationSummary,
+  verifyDonation,
+  rejectDonation,
 } from "@/lib/api/donations";
+
+import { getCurrentUser } from "@/lib/api/auth";
 
 import type {
   Donation,
@@ -241,6 +245,9 @@ function StatusBadge({
 // =========================================
 
 export default function DonationsPage() {
+  const [isAdmin, setIsAdmin] = useState(false);
+const [processingDonationId, setProcessingDonationId] =
+  useState<string | null>(null);
 
   // Donation form states
 
@@ -322,6 +329,31 @@ export default function DonationsPage() {
 
 
   // =========================================
+  // Load Current User Role
+  // =========================================
+
+  useEffect(() => {
+    let cancelled = false;
+
+    getCurrentUser()
+      .then((user) => {
+        if (!cancelled) {
+          setIsAdmin(user.role === "admin");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIsAdmin(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+
+  // =========================================
   // Fetch Donation Records
   // =========================================
 
@@ -387,6 +419,96 @@ export default function DonationsPage() {
       ...previous,
       revision: previous.revision + 1,
     }));
+  }
+
+
+  // =========================================
+  // Admin Donation Verification
+  // =========================================
+
+  async function handleVerifyDonation(donation: Donation) {
+    if (
+      !isAdmin ||
+      processingDonationId !== null ||
+      donation.verification_status !== "pending" ||
+      donation.is_voided
+    ) {
+      return;
+    }
+
+    if (donation.payment_method !== "cash") {
+      setError("Only cash donations can currently be verified.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Confirm that ৳${donation.amount} has actually been received? ` +
+      "This will post the donation directly to Organization Cash."
+    );
+
+    if (!confirmed) return;
+
+    setProcessingDonationId(donation.id);
+    setError("");
+    setSuccess("");
+
+    try {
+      const verified = await verifyDonation(donation.id);
+
+      setSuccess(
+        `Donation ${verified.receipt_number} verified successfully. ` +
+        `${formatMoney(verified.amount)} posted to Organization Cash.`
+      );
+
+      refreshData();
+    } catch (err: unknown) {
+      setError(getErrorMessage(err));
+    } finally {
+      setProcessingDonationId(null);
+    }
+  }
+
+  async function handleRejectDonation(donation: Donation) {
+    if (
+      !isAdmin ||
+      processingDonationId !== null ||
+      donation.verification_status !== "pending" ||
+      donation.is_voided
+    ) {
+      return;
+    }
+
+    const reason = window.prompt(
+      "Enter the reason for rejecting this donation (at least 5 characters):"
+    );
+
+    if (reason === null) return;
+
+    if (reason.trim().length < 5) {
+      setError("Please provide a rejection reason of at least 5 characters.");
+      return;
+    }
+
+    setProcessingDonationId(donation.id);
+    setError("");
+    setSuccess("");
+
+    try {
+      const rejected = await rejectDonation(
+        donation.id,
+        reason.trim()
+      );
+
+      setSuccess(
+        `Donation ${rejected.receipt_number} rejected successfully.`
+      );
+
+      refreshData();
+    } catch (err: unknown) {
+      setError(getErrorMessage(err));
+    } finally {
+      setProcessingDonationId(null);
+    }
   }
 
 
@@ -881,11 +1003,11 @@ export default function DonationsPage() {
 
       <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-800">
 
-        <strong>Development testing:</strong>{" "}
+        <strong>Financial control:</strong>{" "}
 
-        Use fictional donor information only.
-        All new donations remain pending until
-        financial posting is enabled.
+        New donations remain pending until an administrator verifies them.
+        Cash verification posts the amount directly to Organization Cash.
+        Use fictional donor information during development testing.
 
       </div>
 
@@ -1805,6 +1927,12 @@ export default function DonationsPage() {
                       Status
                     </th>
 
+                    {isAdmin && (
+                      <th className="px-5 py-4">
+                        Actions
+                      </th>
+                    )}
+
                   </tr>
 
                 </thead>
@@ -1869,6 +1997,43 @@ export default function DonationsPage() {
                         />
 
                       </td>
+
+                      {isAdmin && (
+                        <td className="min-w-56 px-5 py-4">
+                          {donation.verification_status === "pending" &&
+                            !donation.is_voided ? (
+                              <div className="flex flex-wrap gap-2">
+                                {donation.payment_method === "cash" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleVerifyDonation(donation)}
+                                    disabled={processingDonationId !== null}
+                                    className="min-h-10 rounded-lg bg-green-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {processingDonationId === donation.id
+                                      ? "Processing..."
+                                      : "Confirm Cash Received"}
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleRejectDonation(donation)}
+                                  disabled={processingDonationId !== null}
+                                  className="min-h-10 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {processingDonationId === donation.id
+                                    ? "Processing..."
+                                    : "Reject"}
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                No action required
+                              </span>
+                            )}
+                        </td>
+                      )}
 
                     </tr>
 
@@ -1948,6 +2113,36 @@ export default function DonationsPage() {
                     </span>
 
                   </div>
+
+                  {isAdmin &&
+                    donation.verification_status === "pending" &&
+                    !donation.is_voided && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {donation.payment_method === "cash" && (
+                          <button
+                            type="button"
+                            onClick={() => handleVerifyDonation(donation)}
+                            disabled={processingDonationId !== null}
+                            className="min-h-11 rounded-lg bg-green-600 px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {processingDonationId === donation.id
+                              ? "Processing..."
+                              : "Confirm Cash Received"}
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleRejectDonation(donation)}
+                          disabled={processingDonationId !== null}
+                          className="min-h-11 rounded-lg border border-red-200 px-4 text-sm font-semibold text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {processingDonationId === donation.id
+                            ? "Processing..."
+                            : "Reject"}
+                        </button>
+                      </div>
+                    )}
 
                 </article>
 

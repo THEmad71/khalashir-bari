@@ -37,7 +37,6 @@ from app.schemas.donation import (
 )
 from app.services.ledger import (
     LedgerError,
-    ensure_volunteer_cash_account,
     get_donation_receiving_account,
     get_donation_income_account,
     prepare_donation_posting,
@@ -56,6 +55,22 @@ def require_preview_environment():
             detail="Financial posting is not enabled.",
         )
 
+def require_financial_posting_enabled():
+    settings = get_settings()
+
+    if settings.app_env == "development":
+        return
+
+    if (
+        settings.app_env == "production"
+        and settings.financial_posting_enabled
+    ):
+        return
+
+    raise HTTPException(
+        status_code=503,
+        detail="Financial posting is not enabled.",
+    )
 
 def donation_snapshot(donation: Donation) -> dict:
     return DonationResponse.model_validate(
@@ -133,7 +148,7 @@ def find_donation(
     )
 
     if lock:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update().execution_options(populate_existing=True)
 
     donation = db.scalar(statement)
 
@@ -171,7 +186,7 @@ def create_donation(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    require_preview_environment()
+    require_financial_posting_enabled()
 
     donation = Donation(
         **payload.model_dump(mode="python"),
@@ -347,7 +362,7 @@ def update_donation(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
-    require_preview_environment()
+    require_financial_posting_enabled()
 
     donation = find_donation(
         db,
@@ -393,6 +408,7 @@ def update_donation(
     return donation
 
 
+
 @router.post(
     "/{donation_id}/verify",
     response_model=DonationResponse,
@@ -404,7 +420,7 @@ def verify_donation(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
-    require_preview_environment()
+    require_financial_posting_enabled()
 
     donation = find_donation(
         db,
@@ -419,48 +435,137 @@ def verify_donation(
         and donation.ledger_transaction_id is not None
         and not donation.is_voided
     ):
+        transaction = db.get(LedgerTransaction, donation.ledger_transaction_id)
+        if (
+            transaction is None
+            or transaction.status != "posted"
+            or transaction.transaction_type != "donation"
+            or transaction.source_type != "donation"
+            or transaction.source_id != donation.id
+        ):
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Verified donation ledger requires review.",
+            )
+        db.commit()
         return donation
 
     require_pending(donation)
-
-    if payload.decision == "verify":
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "Verification requires financial "
-                "ledger integration."
-            ),
-        )
-
     old_values = donation_snapshot(donation)
 
     try:
-        donation.verification_status = "rejected"
-        donation.verified_by = current_user.id
-        donation.verified_at = datetime.now(
-            timezone.utc
+        existing_posting = db.scalar(
+            select(LedgerTransaction.id).where(
+                LedgerTransaction.source_type == "donation",
+                LedgerTransaction.source_id == donation.id,
+            ).limit(1)
         )
 
+        if existing_posting is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Existing ledger transaction requires review.",
+            )
+
+        if payload.decision == "reject":
+            donation.verification_status = "rejected"
+            donation.verified_by = current_user.id
+            donation.verified_at = datetime.now(timezone.utc)
+
+            db.flush()
+
+            record_audit(
+                db=db,
+                donation=donation,
+                actor=current_user,
+                action="rejected",
+                old_values=old_values,
+                new_values=donation_snapshot(donation),
+                reason=payload.reason,
+            )
+
+            db.commit()
+            return donation
+
+        if donation.payment_method != "cash":
+            raise HTTPException(
+                status_code=409,
+                detail="Only cash donations are supported.",
+            )
+
+        recorder = db.scalar(
+            select(User)
+            .where(User.id == donation.recorded_by)
+            .execution_options(populate_existing=True)
+        )
+
+        if recorder is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Donation recorder not found.",
+            )
+
+        receiving = get_donation_receiving_account(
+            db,
+            payment_method=donation.payment_method,
+            recorded_by=recorder.id,
+            recorder_role=recorder.role,
+        )
+
+        income = get_donation_income_account(
+            db,
+            donation.category,
+        )
+
+        transaction = prepare_donation_posting(
+            db,
+            donation_id=donation.id,
+            actor_id=current_user.id,
+            amount=donation.amount,
+            occurred_at=donation.donation_date,
+            receiving_account_id=receiving.id,
+            income_account_id=income.id,
+        )
+
+        finalize_transaction(db, transaction)
+
+        donation.verification_status = "verified"
+        donation.verified_by = current_user.id
+        donation.verified_at = datetime.now(timezone.utc)
+        donation.ledger_transaction_id = transaction.id
+
         db.flush()
-        db.refresh(donation)
 
         record_audit(
             db=db,
             donation=donation,
             actor=current_user,
-            action="rejected",
+            action="verified",
             old_values=old_values,
             new_values=donation_snapshot(donation),
             reason=payload.reason,
         )
 
         db.commit()
+        db.refresh(donation)
+
+        return donation
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except LedgerError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=str(error),
+        ) from error
 
     except Exception:
         db.rollback()
         raise
-
-    return donation
 
 
 @router.post(
@@ -474,7 +579,7 @@ def void_donation(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
-    require_preview_environment()
+    require_financial_posting_enabled()
 
     donation = find_donation(
         db,
@@ -586,7 +691,6 @@ def preview_donation_posting(
     recorder = db.scalar(
         select(User)
         .where(User.id == donation.recorded_by)
-        .with_for_update()
         .execution_options(populate_existing=True)
     )
 
@@ -598,12 +702,6 @@ def preview_donation_posting(
 
     try:
         with db.begin_nested() as preview:
-            if recorder.role == "volunteer":
-                ensure_volunteer_cash_account(
-                    db,
-                    volunteer_id=recorder.id,
-                )
-
             receiving = get_donation_receiving_account(
                 db,
                 payment_method=donation.payment_method,

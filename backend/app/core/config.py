@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     debug: bool = False
     docs_enabled: bool = True
 
+    financial_posting_enabled: bool = False
     api_v1_prefix: str = "/api/v1"
     timezone: str = "Asia/Dhaka"
 

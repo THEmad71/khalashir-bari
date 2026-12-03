@@ -8,15 +8,13 @@ import { logout } from "@/lib/api/auth";
 
 const navigation = [
   { label: "Overview", icon: "grid", href: "/dashboard" },
-  { label: "Donations", icon: "heart", href: "/donations", },
-  { label: "Expenses", icon: "wallet", href: null },
-  { label: "Projects", icon: "folder", href: null },
-  { label: "Volunteers", icon: "users", href: null },
-  { label: "Members", icon: "user", href: null },
-  { label: "Reports", icon: "chart", href: null },
-  { label: "Settings", icon: "settings", href: null },
+  { label: "Donations", icon: "heart", href: "/donations" },
+  { label: "Expenses", icon: "wallet", href: "/expenses" },
+  { label: "Projects", icon: "folder", href: "/projects" },
+  { label: "Volunteers", icon: "users", href: "/volunteers" },
+  { label: "Reports", icon: "chart", href: "/reports" },
+  { label: "Settings", icon: "settings", href: "/settings" },
 ];
-
 function MenuIcon({ name }: { name: string }) {
   const icons: Record<string, React.ReactNode> = {
     grid: <><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>,

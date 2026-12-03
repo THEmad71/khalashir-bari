@@ -201,3 +201,33 @@ export async function previewDonationPosting(
     },
   );
 }
+
+export async function verifyDonation(
+  donationId: string,
+): Promise<Donation> {
+  const csrfToken = await getCsrfToken(true);
+
+  try {
+    return await apiRequest<Donation>(
+      `${DONATIONS_BASE}/${encodeURIComponent(donationId)}/verify`,
+      {
+        method: "POST",
+        headers: {
+          "X-CSRF-Token": csrfToken,
+        },
+        json: {
+          decision: "verify",
+        },
+      },
+    );
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      error.status === 403
+    ) {
+      clearCsrfToken();
+    }
+
+    throw error;
+  }
+}

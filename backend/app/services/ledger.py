@@ -409,6 +409,10 @@ def find_existing_transaction(
     return transaction
 
 
+# =========================================
+# Prepare Donation Posting
+# =========================================
+
 def prepare_donation_posting(
     db: Session,
     *,
@@ -509,6 +513,11 @@ def prepare_donation_posting(
 
     return transaction
 
+
+# =========================================
+# Get Financial Account
+# =========================================
+
 def get_financial_account(
     db: Session,
     code: str,
@@ -532,6 +541,11 @@ def get_financial_account(
     return account
 
 
+# =========================================
+# Donation Receiving Account
+# SIMPLE CASH COLLECTION SYSTEM
+# =========================================
+
 def get_donation_receiving_account(
     db: Session,
     *,
@@ -539,19 +553,16 @@ def get_donation_receiving_account(
     recorded_by: UUID,
     recorder_role: str,
 ) -> FinancialAccount:
+    """
+    All donations go directly to organization accounts.
+
+    Volunteer cash accounts are not used in this system.
+    Admin verifies that the money has actually been received
+    before the donation is posted.
+    """
 
     if payment_method == "cash":
-
-        if recorder_role == "admin":
-            code = "ORG-CASH"
-
-        elif recorder_role == "volunteer":
-            code = f"VOL-{recorded_by.hex}"
-
-        else:
-            raise InvalidAccountError(
-                "Invalid recorder role."
-            )
+        code = "ORG-CASH"
 
     elif payment_method == "mobile_banking":
         code = "ORG-MOBILE"
@@ -566,16 +577,9 @@ def get_donation_receiving_account(
 
     account = get_financial_account(db, code)
 
-    expected_owner = (
-        recorded_by
-        if payment_method == "cash"
-        and recorder_role == "volunteer"
-        else None
-    )
-
     if (
         account.account_type != "asset"
-        or account.owner_id != expected_owner
+        or account.owner_id is not None
     ):
         raise InvalidAccountError(
             "Receiving account configuration is invalid."
@@ -583,6 +587,11 @@ def get_donation_receiving_account(
 
     return account
 
+
+# =========================================
+# Volunteer Cash Account
+# Kept for compatibility with existing code
+# =========================================
 
 def ensure_volunteer_cash_account(
     db: Session,
@@ -624,6 +633,10 @@ def ensure_volunteer_cash_account(
     return account
 
 
+# =========================================
+# Finalize Transaction
+# =========================================
+
 def finalize_transaction(
     db: Session,
     transaction: LedgerTransaction,
@@ -636,6 +649,9 @@ def finalize_transaction(
         raise LedgerError(
             "Invalid transaction status."
         )
+
+    # SessionLocal uses autoflush=False. Persist pending entries first.
+    db.flush()
 
     entries = db.scalars(
         select(LedgerEntry).where(
@@ -661,6 +677,10 @@ def finalize_transaction(
 
     return transaction
 
+
+# =========================================
+# Donation Income Accounts
+# =========================================
 
 DONATION_INCOME_ACCOUNTS = {
     "general": "INCOME-GENERAL",

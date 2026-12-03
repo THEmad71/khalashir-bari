@@ -1,15 +1,8 @@
-
 from datetime import datetime, timezone
 import hmac
+import re
 
-from fastapi import (
-    Cookie,
-    Depends,
-    Header,
-    HTTPException,
-    Request,
-    status,
-)
+from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -22,110 +15,44 @@ from app.models import User, UserSession
 
 def require_csrf(
     request: Request,
-    csrf_cookie: str | None = Cookie(
-        default=None,
-        alias="kb_csrf",
-    ),
-    csrf_header: str | None = Header(
-        default=None,
-        alias="X-CSRF-Token",
-    ),
+    csrf_cookie: str | None = Cookie(default=None, alias="kb_csrf"),
+    csrf_header: str | None = Header(default=None, alias="X-CSRF-Token"),
 ) -> None:
-    """
-    Validate CSRF cookie, request header,
-    HMAC signature, and trusted browser origin.
-    """
-
     settings = get_settings()
-
-    forbidden = HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="CSRF validation failed.",
-    )
-
-    # Require an explicitly trusted browser origin.
-    origin = request.headers.get("origin")
-
-    if (
-        not origin
-        or origin not in settings.frontend_origins
-    ):
+    forbidden = HTTPException(status_code=403, detail="CSRF validation failed.")
+    if request.headers.get("origin") not in settings.frontend_origins:
         raise forbidden
-
-    # Both cookie and header must be present.
     if not csrf_cookie or not csrf_header:
         raise forbidden
-
-    # Cookie and header must contain identical tokens.
-    if not hmac.compare_digest(
-        csrf_cookie,
-        csrf_header,
-    ):
+    if not all(re.fullmatch(r"[0-9a-f]{64}\.[0-9a-f]{64}", token) for token in (csrf_cookie, csrf_header)):
         raise forbidden
-
-    # Verify cryptographic signature.
+    if not hmac.compare_digest(csrf_cookie, csrf_header):
+        raise forbidden
     if not verify_csrf_token(csrf_cookie):
         raise forbidden
 
 
 def get_current_user(
-    session_token: str | None = Cookie(
-        default=None,
-        alias="kb_session",
-    ),
+    session_token: str | None = Cookie(default=None, alias="kb_session"),
     db: Session = Depends(get_db),
 ) -> User:
-    """
-    Authenticate the current user using
-    the server-side session record.
-    """
-
-    unauthorized = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Authentication required.",
-    )
-
-    if not session_token:
+    unauthorized = HTTPException(status_code=401, detail="Authentication required.")
+    if not session_token or not re.fullmatch(r"[A-Za-z0-9_-]{43}", session_token):
         raise unauthorized
-
-    token_hash = hash_session_token(session_token)
-
-    user_session = db.scalar(
-        select(UserSession).where(
-            UserSession.token_hash == token_hash
+    user = db.scalar(
+        select(User).join(UserSession, UserSession.user_id == User.id).where(
+            UserSession.token_hash == hash_session_token(session_token),
+            UserSession.revoked_at.is_(None),
+            UserSession.expires_at > datetime.now(timezone.utc),
+            User.is_active.is_(True),
         )
     )
-
-    if user_session is None:
+    if user is None:
         raise unauthorized
-
-    now = datetime.now(timezone.utc)
-
-    if user_session.revoked_at is not None:
-        raise unauthorized
-
-    if user_session.expires_at <= now:
-        raise unauthorized
-
-    user = db.get(User, user_session.user_id)
-
-    if user is None or not user.is_active:
-        raise unauthorized
-
     return user
 
 
-def require_admin(
-    current_user: User = Depends(get_current_user),
-) -> User:
-    """
-    Restrict an endpoint to administrators.
-    """
-
+def require_admin(current_user: User = Depends(get_current_user)) -> User:
     if current_user.role != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Administrator permission required.",
-        )
-
+        raise HTTPException(status_code=403, detail="Administrator permission required.")
     return current_user
