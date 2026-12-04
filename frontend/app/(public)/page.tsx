@@ -32,24 +32,33 @@ const CATEGORY_LABELS: Record<string, string> = {
 function SectionHeading({
   label,
   title,
+  mobileTitle,
   description,
 }: {
   label: string;
   title: string;
+  mobileTitle?: string;
   description?: string;
 }) {
   return (
-    <div className="mx-auto mb-8 max-w-2xl text-center sm:mb-10">
-      <p className="mb-3 text-sm font-semibold tracking-wide text-primary">
+    <div className="mx-auto mb-6 max-w-2xl text-center sm:mb-10">
+      <p className="mb-2 text-xs font-semibold tracking-[0.12em] text-primary sm:mb-3 sm:text-sm">
         {label}
       </p>
 
-      <h2 className="text-3xl font-bold leading-snug text-primary-deep sm:text-4xl">
-        {title}
+      <h2 className="text-2xl font-bold leading-snug text-primary-deep sm:text-4xl">
+        {mobileTitle ? (
+          <>
+            <span className="sm:hidden">{mobileTitle}</span>
+            <span className="hidden sm:inline">{title}</span>
+          </>
+        ) : (
+          title
+        )}
       </h2>
 
       {description && (
-        <p className="mt-4 text-base leading-8 text-muted-foreground sm:text-lg">
+        <p className="mt-3 text-sm leading-7 text-muted-foreground sm:mt-4 sm:text-lg sm:leading-8">
           {description}
         </p>
       )}
@@ -321,17 +330,17 @@ export default function Home() {
           className="pointer-events-none absolute -bottom-52 -left-32 h-[420px] w-[420px] rounded-full border border-white/10"
         />
 
-        <div className="relative mx-auto max-w-5xl px-5 pb-20 pt-14 text-center sm:px-8 sm:pb-28 sm:pt-20">
+        <div className="relative mx-auto max-w-5xl px-5 pb-12 pt-9 text-center sm:px-8 sm:pb-28 sm:pt-20">
 
           <p
             lang="ar"
             dir="rtl"
-            className="font-arabic text-2xl leading-loose text-green-100 sm:text-4xl"
+            className="font-arabic text-xl leading-relaxed text-green-100 sm:text-4xl sm:leading-loose"
           >
             بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
           </p>
 
-          <div className="mx-auto my-6 flex max-w-48 items-center justify-center gap-3">
+          <div className="mx-auto my-4 flex max-w-48 items-center justify-center gap-3 sm:my-6">
             <span className="h-px flex-1 bg-white/25" />
 
             <span className="h-2 w-2 rotate-45 border border-white/50" />
@@ -339,11 +348,11 @@ export default function Home() {
             <span className="h-px flex-1 bg-white/25" />
           </div>
 
-          <p className="text-sm font-medium text-green-100 sm:text-base">
+          <p className="text-xs font-medium text-green-100 sm:text-base">
             {organizationName}
           </p>
 
-          <h1 className="mt-5 text-[2.4rem] font-bold leading-[1.35] sm:text-5xl lg:text-6xl">
+          <h1 className="mt-4 text-[2rem] font-bold leading-[1.3] sm:mt-5 sm:text-5xl sm:leading-[1.35] lg:text-6xl">
 
             মানবতার সেবায়,
 
@@ -353,17 +362,17 @@ export default function Home() {
 
           </h1>
 
-          <p className="mx-auto mt-6 max-w-2xl text-base leading-8 text-green-50/85 sm:text-xl sm:leading-9">
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-green-50/85 sm:mt-6 sm:text-xl sm:leading-9">
             সকলের সম্মিলিত প্রচেষ্টায় একটি সুন্দর,
             মানবিক ও সমৃদ্ধ সমাজ গড়ে তোলার
             প্রত্যয়ে আমাদের পথচলা।
           </p>
 
-          <div className="mx-auto mt-8 grid max-w-md grid-cols-2 gap-3">
+          <div className="mx-auto mt-6 grid max-w-md grid-cols-2 gap-2.5 sm:mt-8 sm:gap-3">
 
             <Link
               href="/donate"
-              className="flex min-h-14 items-center justify-center gap-2 rounded-xl bg-white px-3 font-bold text-primary-deep transition hover:bg-green-50 sm:px-6"
+              className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-white px-3 text-sm font-bold text-primary-deep transition hover:bg-green-50 sm:min-h-14 sm:px-6 sm:text-base"
             >
               <Icon name="donation" />
               দান করুন
@@ -371,7 +380,7 @@ export default function Home() {
 
             <Link
               href="/accounts"
-              className="flex min-h-14 items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/5 px-3 font-semibold text-white transition hover:bg-white/10 sm:px-6"
+              className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/5 px-3 text-sm font-semibold text-white transition hover:bg-white/10 sm:min-h-14 sm:px-6 sm:text-base"
             >
               <Icon name="wallet" />
               হিসাব দেখুন
@@ -392,9 +401,9 @@ export default function Home() {
         className="relative mx-auto -mt-8 max-w-7xl px-4 sm:-mt-12 sm:px-6 lg:px-8"
       >
 
-        <div className="rounded-3xl border border-border bg-white p-5 shadow-[0_10px_45px_rgba(0,77,44,0.08)] sm:p-8">
+        <div className="rounded-2xl border border-border bg-white p-4 shadow-[0_8px_30px_rgba(0,77,44,0.07)] sm:rounded-3xl sm:p-8 sm:shadow-[0_10px_45px_rgba(0,77,44,0.08)]">
 
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
 
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold text-primary">
@@ -408,7 +417,7 @@ export default function Home() {
 
               <h2
                 id="financial-heading"
-                className="mt-2 text-2xl font-bold text-primary-deep sm:text-3xl"
+                className="mt-1.5 text-xl font-bold text-primary-deep sm:mt-2 sm:text-3xl"
               >
                 এক নজরে আমাদের হিসাব
               </h2>
@@ -459,7 +468,7 @@ export default function Home() {
 
             <div
               role="alert"
-              className="rounded-2xl border border-border bg-background p-6 text-center"
+              className="rounded-2xl border border-border bg-background p-5 text-center sm:p-6"
             >
               <p className="font-semibold">
                 এই মুহূর্তে হিসাব পাওয়া যাচ্ছে না।
@@ -476,31 +485,31 @@ export default function Home() {
 
           ) : (
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-5">
 
               {financialCards.map((item, index) => (
                 <article
                   key={item.label}
-                  className={`min-w-0 rounded-2xl border p-4 sm:p-6 ${
+                  className={`min-w-0 rounded-2xl border p-3.5 sm:p-6 ${
                     index === 2
                       ? "col-span-2 border-primary-soft bg-primary-soft sm:col-span-1"
                       : "border-border bg-background"
                   }`}
                 >
 
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-primary">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white text-primary sm:h-11 sm:w-11 sm:rounded-xl">
                     <Icon name={item.icon} />
                   </div>
 
-                  <p className="mt-4 text-sm font-semibold text-muted-foreground sm:text-base">
+                  <p className="mt-3 text-xs font-semibold text-muted-foreground sm:mt-4 sm:text-base">
                     {item.label}
                   </p>
 
-                  <p className="mt-2 break-words text-xl font-bold leading-snug text-primary-deep tabular-nums sm:text-3xl">
+                  <p className="mt-1.5 break-words text-lg font-bold leading-snug text-primary-deep tabular-nums sm:mt-2 sm:text-3xl">
                     {formatBanglaMoney(item.amount)}
                   </p>
 
-                  <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                  <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground sm:mt-2 sm:text-xs">
                     {item.description}
                   </p>
 
@@ -536,7 +545,7 @@ export default function Home() {
           OUR ACTIVITIES
       ====================================== */}
 
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+      <section className="mx-auto max-w-7xl px-4 py-11 sm:px-6 sm:py-24 lg:px-8">
 
         <SectionHeading
           label="আমাদের কার্যক্রম"
@@ -546,7 +555,7 @@ export default function Home() {
 
         {projectLoading ? (
 
-          <div className="grid gap-5 md:grid-cols-3">
+          <div className="grid gap-3.5 md:grid-cols-3 md:gap-5">
             {[0, 1, 2].map((item) => (
               <div
                 key={item}
@@ -593,7 +602,7 @@ export default function Home() {
               />
             </div>
 
-            <h3 className="mt-5 text-xl font-bold">
+            <h3 className="mt-4 text-lg font-bold sm:mt-5 sm:text-xl">
               আমাদের কার্যক্রম
             </h3>
 
@@ -606,7 +615,7 @@ export default function Home() {
 
         ) : (
 
-          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 lg:gap-5">
 
             {featuredProjects.map((project) => (
               <article
@@ -693,14 +702,15 @@ export default function Home() {
 
       <section className="border-y border-border bg-white">
 
-        <div className="mx-auto max-w-7xl px-5 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-11 sm:px-6 sm:py-20 lg:px-8">
 
           <SectionHeading
             label="আমাদের অঙ্গীকার"
             title="যে মূল্যবোধে আমরা বিশ্বাসী"
+            mobileTitle="আমাদের মূল্যবোধ"
           />
 
-          <div className="grid gap-5 md:grid-cols-3">
+          <div className="grid gap-3.5 md:grid-cols-3 md:gap-5">
 
             {([
               {
@@ -728,7 +738,7 @@ export default function Home() {
             }[]).map((item) => (
               <article
                 key={item.title}
-                className="rounded-2xl border border-border bg-background p-6 text-center"
+                className="rounded-2xl border border-border bg-background p-5 text-center sm:p-6"
               >
 
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-soft text-primary">
@@ -738,11 +748,11 @@ export default function Home() {
                   />
                 </div>
 
-                <h3 className="mt-5 text-xl font-bold">
+                <h3 className="mt-4 text-lg font-bold sm:mt-5 sm:text-xl">
                   {item.title}
                 </h3>
 
-                <p className="mt-3 leading-8 text-muted-foreground">
+                <p className="mt-2 text-sm leading-7 text-muted-foreground sm:mt-3 sm:text-base sm:leading-8">
                   {item.description}
                 </p>
 
@@ -759,11 +769,11 @@ export default function Home() {
           ABOUT ORGANIZATION
       ====================================== */}
 
-      <section className="mx-auto max-w-7xl px-5 py-16 sm:px-6 sm:py-24 lg:px-8">
+      <section className="mx-auto max-w-7xl px-4 py-11 sm:px-6 sm:py-24 lg:px-8">
 
-        <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-16">
+        <div className="grid items-center gap-6 lg:grid-cols-2 lg:gap-16">
 
-          <div className="flex min-h-64 flex-col items-center justify-center rounded-3xl border border-border bg-primary-soft p-8 text-center">
+          <div className="flex min-h-48 flex-col items-center justify-center rounded-2xl border border-border bg-primary-soft p-6 text-center sm:min-h-64 sm:rounded-3xl sm:p-8">
 
             <Icon
               name="people"
@@ -817,7 +827,7 @@ export default function Home() {
 
       <section className="border-t border-border bg-white">
 
-        <div className="mx-auto max-w-7xl px-5 py-14 text-center sm:px-6 sm:py-20 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-10 text-center sm:px-6 sm:py-20 lg:px-8">
 
           <SectionHeading
             label="স্মৃতির অ্যালবাম"
@@ -841,9 +851,9 @@ export default function Home() {
           DONATION CALL TO ACTION
       ====================================== */}
 
-      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+      <section className="mx-auto max-w-7xl px-4 py-9 sm:px-6 sm:py-16 lg:px-8">
 
-        <div className="relative isolate overflow-hidden rounded-3xl bg-primary-deep px-6 py-12 text-center text-white sm:px-12 sm:py-16">
+        <div className="relative isolate overflow-hidden rounded-2xl bg-primary-deep px-5 py-9 text-center text-white sm:rounded-3xl sm:px-12 sm:py-16">
 
           <div
             aria-hidden="true"
@@ -864,14 +874,14 @@ export default function Home() {
 
           </div>
 
-          <h2 className="mt-6 text-3xl font-bold leading-snug sm:text-4xl">
+          <h2 className="mt-4 text-2xl font-bold leading-snug sm:mt-6 sm:text-4xl">
             আপনার সহযোগিতা,
             <span className="block text-[#bce7ca]">
               কারও মুখে হাসি।
             </span>
           </h2>
 
-          <p className="mx-auto mt-5 max-w-xl text-base leading-8 text-green-50/80 sm:text-lg">
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-7 text-green-50/80 sm:mt-5 sm:text-lg sm:leading-8">
             সামর্থ্য অনুযায়ী সহযোগিতার মাধ্যমে
             মানবিক ও সামাজিক উন্নয়নের এই
             পথচলায় অংশ নিন।
@@ -879,7 +889,7 @@ export default function Home() {
 
           <Link
             href="/donate"
-            className="mt-7 inline-flex min-h-14 items-center justify-center gap-3 rounded-xl bg-white px-8 font-bold text-primary-deep transition hover:bg-green-50"
+            className="mt-5 inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-white px-6 text-sm font-bold text-primary-deep transition hover:bg-green-50 sm:mt-7 sm:min-h-14 sm:px-8 sm:text-base"
           >
             অনুদান দেওয়ার নিয়ম
             <Icon name="arrow" />
