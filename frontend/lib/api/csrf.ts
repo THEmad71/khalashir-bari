@@ -2,21 +2,31 @@
 import { apiRequest } from "./client";
 import type { CsrfResponse } from "@/types/auth";
 
+const CSRF_CACHE_DURATION = 5 * 60 * 1000;
+
 let csrfToken: string | null = null;
+let csrfExpiresAt = 0;
 let csrfRequest: Promise<string> | null = null;
+let generation = 0;
 
 export async function getCsrfToken(
   forceRefresh = false,
 ): Promise<string> {
-  if (csrfToken && !forceRefresh) {
-    return csrfToken;
-  }
-
-  if (csrfRequest && !forceRefresh) {
+  if (csrfRequest) {
     return csrfRequest;
   }
 
-  csrfRequest = apiRequest<CsrfResponse>(
+  if (
+    csrfToken &&
+    !forceRefresh &&
+    Date.now() < csrfExpiresAt
+  ) {
+    return csrfToken;
+  }
+
+  const requestGeneration = generation;
+
+  const request = apiRequest<CsrfResponse>(
     "/api/v1/security/csrf",
     {
       method: "GET",
@@ -29,18 +39,28 @@ export async function getCsrfToken(
         );
       }
 
-      csrfToken = response.csrf_token;
+      if (generation === requestGeneration) {
+        csrfToken = response.csrf_token;
+        csrfExpiresAt =
+          Date.now() + CSRF_CACHE_DURATION;
+      }
 
-      return csrfToken;
+      return response.csrf_token;
     })
     .finally(() => {
-      csrfRequest = null;
+      if (csrfRequest === request) {
+        csrfRequest = null;
+      }
     });
 
-  return csrfRequest;
+  csrfRequest = request;
+
+  return request;
 }
 
 export function clearCsrfToken(): void {
+  generation += 1;
   csrfToken = null;
+  csrfExpiresAt = 0;
   csrfRequest = null;
 }

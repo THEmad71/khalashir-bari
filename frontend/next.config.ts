@@ -1,10 +1,11 @@
 
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
-  // Keep advanced cache rendering disabled
-  // while building the authentication system.
+const backendOrigin = (
+  process.env.BACKEND_API_ORIGIN || ""
+).trim().replace(/\/+$/, "");
 
+const nextConfig: NextConfig = {
   turbopack: {
     rules: {
       "*.css": {
@@ -12,6 +13,19 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+
+  async rewrites() {
+    if (!backendOrigin) {
+      return [];
+    }
+
+    return [
+      {
+        source: "/api/v1/:path*",
+        destination: `${backendOrigin}/api/v1/:path*`,
+      },
+    ];
   },
 };
 

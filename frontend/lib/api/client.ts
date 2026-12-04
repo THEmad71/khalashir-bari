@@ -1,8 +1,11 @@
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  "http://localhost:8000"
-).replace(/\/+$/, "");
+const API_BASE_URL =
+  process.env.NODE_ENV === "production"
+    ? ""
+    : (
+        process.env.NEXT_PUBLIC_API_BASE_URL ||
+        "http://localhost:8000"
+      ).replace(/\/+$/, "");
 
 export class ApiError extends Error {
   status: number;
@@ -28,7 +31,11 @@ export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<T> {
-  const { json, headers: customHeaders, ...init } = options;
+  const {
+    json,
+    headers: customHeaders,
+    ...init
+  } = options;
 
   const headers = new Headers(customHeaders);
 
@@ -66,9 +73,8 @@ export async function apiRequest<T>(
     return undefined as T;
   }
 
-  const contentType = response.headers.get(
-    "content-type",
-  );
+  const contentType =
+    response.headers.get("content-type");
 
   let data: unknown = null;
 
