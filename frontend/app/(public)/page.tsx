@@ -1,7 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useOrganization } from "@/components/public/organization-context";
 import {
   getPublicFinancialSummary,
@@ -269,6 +270,39 @@ export default function Home() {
     organization?.name_bn ||
     "খালাছির বাড়ি উন্নয়নমূলক সংগঠন";
 
+  const heroImages = [
+    "/images/gallery/photo-001.webp",
+    "/images/gallery/photo-002.webp",
+    "/images/gallery/photo-003.webp",
+  ];
+
+  const [activeHeroSlide, setActiveHeroSlide] = useState(0);
+  const touchStartX = useRef<number | null>(null);
+
+  function showPreviousHeroSlide() {
+    setActiveHeroSlide((current) =>
+      current === 0 ? heroImages.length - 1 : current - 1
+    );
+  }
+
+  function showNextHeroSlide() {
+    setActiveHeroSlide((current) =>
+      current === heroImages.length - 1 ? 0 : current + 1
+    );
+  }
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      setActiveHeroSlide((current) => (current + 1) % heroImages.length);
+    }, 6000);
+
+    return () => window.clearInterval(interval);
+  }, [heroImages.length]);
+
   const featuredProjects = projects.slice(0, 3);
 
   const financialCards: {
@@ -303,12 +337,53 @@ export default function Home() {
     <main>
 
       {/* ======================================
-          HERO SECTION
+          HERO SECTION WITH LIGHTWEIGHT IMAGE CAROUSEL
       ====================================== */}
 
-      <section className="relative isolate overflow-hidden bg-primary-deep text-white">
+      <section
+        className="relative isolate overflow-hidden bg-primary-deep text-white"
+        onTouchStart={(event) => {
+          touchStartX.current = event.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(event) => {
+          const startX = touchStartX.current;
+          const endX = event.changedTouches[0]?.clientX;
+          touchStartX.current = null;
 
-        {/* Decorative background */}
+          if (startX === null || endX === undefined) return;
+
+          const swipeDistance = endX - startX;
+          if (Math.abs(swipeDistance) < 45) return;
+
+          if (swipeDistance < 0) showNextHeroSlide();
+          else showPreviousHeroSlide();
+        }}
+      >
+        {heroImages.map((image, index) => (
+          <div
+            key={image}
+            aria-hidden="true"
+            className={`absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none ${
+              activeHeroSlide === index ? "opacity-100" : "opacity-0"
+            }`}
+          >
+            <Image
+              src={image}
+              alt=""
+              fill
+              priority={index === 0}
+              loading={index === 0 ? undefined : "lazy"}
+              sizes="100vw"
+              quality={75}
+              className="object-cover object-center"
+            />
+          </div>
+        ))}
+
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-primary-deep/80"
+        />
 
         <div
           aria-hidden="true"
@@ -330,8 +405,25 @@ export default function Home() {
           className="pointer-events-none absolute -bottom-52 -left-32 h-[420px] w-[420px] rounded-full border border-white/10"
         />
 
-        <div className="relative mx-auto max-w-5xl px-5 pb-12 pt-9 text-center sm:px-8 sm:pb-28 sm:pt-20">
+        <button
+          type="button"
+          onClick={showPreviousHeroSlide}
+          aria-label="আগের ছবি দেখুন"
+          className="absolute left-3 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-black/20 text-2xl text-white backdrop-blur-sm transition hover:bg-white/20 sm:flex"
+        >
+          <span aria-hidden="true">‹</span>
+        </button>
 
+        <button
+          type="button"
+          onClick={showNextHeroSlide}
+          aria-label="পরের ছবি দেখুন"
+          className="absolute right-3 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-black/20 text-2xl text-white backdrop-blur-sm transition hover:bg-white/20 sm:flex"
+        >
+          <span aria-hidden="true">›</span>
+        </button>
+
+        <div className="relative z-10 mx-auto max-w-5xl px-5 pb-12 pt-9 text-center sm:px-8 sm:pb-24 sm:pt-20">
           <p
             lang="ar"
             dir="rtl"
@@ -342,9 +434,7 @@ export default function Home() {
 
           <div className="mx-auto my-4 flex max-w-48 items-center justify-center gap-3 sm:my-6">
             <span className="h-px flex-1 bg-white/25" />
-
             <span className="h-2 w-2 rotate-45 border border-white/50" />
-
             <span className="h-px flex-1 bg-white/25" />
           </div>
 
@@ -353,23 +443,19 @@ export default function Home() {
           </p>
 
           <h1 className="mt-4 text-[2rem] font-bold leading-[1.3] sm:mt-5 sm:text-5xl sm:leading-[1.35] lg:text-6xl">
-
             মানবতার সেবায়,
-
             <span className="mt-1 block text-[#bce7ca]">
               স্বচ্ছতার অঙ্গীকারে।
             </span>
-
           </h1>
 
-          <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-green-50/85 sm:mt-6 sm:text-xl sm:leading-9">
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-green-50/90 sm:mt-6 sm:text-xl sm:leading-9">
             সকলের সম্মিলিত প্রচেষ্টায় একটি সুন্দর,
             মানবিক ও সমৃদ্ধ সমাজ গড়ে তোলার
             প্রত্যয়ে আমাদের পথচলা।
           </p>
 
           <div className="mx-auto mt-6 grid max-w-md grid-cols-2 gap-2.5 sm:mt-8 sm:gap-3">
-
             <Link
               href="/donate"
               className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-white px-3 text-sm font-bold text-primary-deep transition hover:bg-green-50 sm:min-h-14 sm:px-6 sm:text-base"
@@ -380,16 +466,34 @@ export default function Home() {
 
             <Link
               href="/accounts"
-              className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/5 px-3 text-sm font-semibold text-white transition hover:bg-white/10 sm:min-h-14 sm:px-6 sm:text-base"
+              className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/10 px-3 text-sm font-semibold text-white transition hover:bg-white/20 sm:min-h-14 sm:px-6 sm:text-base"
             >
               <Icon name="wallet" />
               হিসাব দেখুন
             </Link>
-
           </div>
 
+          <div
+            className="mt-7 flex items-center justify-center gap-2"
+            role="group"
+            aria-label="হিরো ছবির স্লাইড নির্বাচন"
+          >
+            {heroImages.map((image, index) => (
+              <button
+                key={image}
+                type="button"
+                onClick={() => setActiveHeroSlide(index)}
+                aria-label={`ছবি ${index + 1} দেখুন`}
+                aria-pressed={activeHeroSlide === index}
+                className={`h-2.5 rounded-full transition-all duration-300 ${
+                  activeHeroSlide === index
+                    ? "w-7 bg-white"
+                    : "w-2.5 bg-white/50 hover:bg-white/80"
+                }`}
+              />
+            ))}
+          </div>
         </div>
-
       </section>
 
       {/* ======================================
