@@ -48,6 +48,9 @@ router = APIRouter(
     tags=["Donations"],
 )
 
+# All new donations belong to the organization-wide community development fund.
+COMMUNITY_DONATION_CATEGORY = "community_development"
+
 def require_preview_environment():
     if get_settings().app_env != "development":
         raise HTTPException(
@@ -188,8 +191,11 @@ def create_donation(
 ):
     require_financial_posting_enabled()
 
+    donation_data = payload.model_dump(mode="python")
+    donation_data["category"] = COMMUNITY_DONATION_CATEGORY
+
     donation = Donation(
-        **payload.model_dump(mode="python"),
+        **donation_data,
         currency="BDT",
         receipt_number=f"KB-{uuid4().hex.upper()}",
         recorded_by=current_user.id,
@@ -377,7 +383,7 @@ def update_donation(
 
     try:
         updates = payload.model_dump(
-            exclude={"reason"}
+            exclude={"reason", "category"}
         )
 
         for field, value in updates.items():
@@ -515,7 +521,7 @@ def verify_donation(
 
         income = get_donation_income_account(
             db,
-            donation.category,
+            COMMUNITY_DONATION_CATEGORY,
         )
 
         transaction = prepare_donation_posting(
@@ -711,7 +717,7 @@ def preview_donation_posting(
 
             income = get_donation_income_account(
                 db,
-                donation.category,
+                COMMUNITY_DONATION_CATEGORY,
             )
 
             transaction = prepare_donation_posting(

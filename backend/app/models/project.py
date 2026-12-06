@@ -60,6 +60,11 @@ class Project(Base):
         nullable=False,
     )
 
+    completion_details: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
     category: Mapped[str] = mapped_column(
         String(30),
         nullable=False,

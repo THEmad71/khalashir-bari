@@ -20,16 +20,11 @@ ProjectCategory = Literal[
     "other",
 ]
 
-
 ProjectStatus = Literal[
     "active",
     "completed",
 ]
 
-
-# =========================================
-# CREATE / UPDATE PROJECT
-# =========================================
 
 class ProjectCreate(BaseModel):
 
@@ -55,6 +50,11 @@ class ProjectCreate(BaseModel):
     end_date: date | None = None
 
     status: ProjectStatus = "active"
+
+    completion_details: str | None = Field(
+        default=None,
+        max_length=5000,
+    )
 
     is_public: bool = False
 
@@ -84,10 +84,6 @@ class ProjectUpdate(ProjectCreate):
     pass
 
 
-# =========================================
-# PROJECT RESPONSE
-# =========================================
-
 class ProjectResponse(BaseModel):
 
     model_config = ConfigDict(
@@ -95,31 +91,18 @@ class ProjectResponse(BaseModel):
     )
 
     id: UUID
-
     name: str
-
     description: str
-
     category: ProjectCategory
-
     start_date: date
-
     end_date: date | None
-
     status: ProjectStatus
-
+    completion_details: str | None
     is_public: bool
-
     created_by: UUID
-
     created_at: datetime
-
     updated_at: datetime
 
-
-# =========================================
-# PROJECT STATUS UPDATE
-# =========================================
 
 class ProjectStatusUpdate(BaseModel):
 
@@ -131,10 +114,11 @@ class ProjectStatusUpdate(BaseModel):
 
     end_date: date | None = None
 
+    completion_details: str | None = Field(
+        default=None,
+        max_length=5000,
+    )
 
-# =========================================
-# PROJECT VISIBILITY
-# =========================================
 
 class ProjectVisibilityUpdate(BaseModel):
 
@@ -145,10 +129,6 @@ class ProjectVisibilityUpdate(BaseModel):
     is_public: bool
 
 
-# =========================================
-# PUBLIC PROJECT RESPONSE
-# =========================================
-
 class PublicProjectResponse(BaseModel):
 
     model_config = ConfigDict(
@@ -156,15 +136,10 @@ class PublicProjectResponse(BaseModel):
     )
 
     id: UUID
-
     name: str
-
     description: str
-
     category: ProjectCategory
-
     start_date: date
-
     end_date: date | None
-
     status: ProjectStatus
+    completion_details: str | None = None

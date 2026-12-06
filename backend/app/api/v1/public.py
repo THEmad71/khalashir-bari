@@ -84,7 +84,7 @@ CATEGORY_LABELS = {
     "education": "শিক্ষা সহায়তা",
     "health": "স্বাস্থ্যসেবা",
     "relief": "ত্রাণ ও মানবিক সহায়তা",
-    "community_development": "সামাজিক উন্নয়ন",
+    "community_development": "এলাকার উন্নয়ন",
     "other": "অন্যান্য",
 }
 
@@ -288,6 +288,10 @@ def get_public_transactions(
             donor_display_name.label(
                 "donor_name"
             ),
+
+            LedgerTransaction.description.label(
+                "description"
+            ),
         )
 
         .select_from(LedgerTransaction)
@@ -437,6 +441,8 @@ def get_public_transactions(
 
             records.c.donor_name,
 
+            records.c.description,
+
             func.sum(
                 records.c.amount
             ).label("amount"),
@@ -454,6 +460,8 @@ def get_public_transactions(
             records.c.account_type,
 
             records.c.donor_name,
+
+            records.c.description,
         )
 
         .subquery(
@@ -540,7 +548,8 @@ def get_public_transactions(
         else:
 
             title = (
-                f"{category_label} খাতে ব্যয়"
+                row.description
+                or "ব্যয়ের বিবরণ দেওয়া হয়নি"
             )
 
         transaction_date = (

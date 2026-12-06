@@ -45,6 +45,63 @@ TIMEZONE = ZoneInfo("Asia/Dhaka")
 
 
 # =========================================
+# COMPLETION DETAILS VALIDATION
+# =========================================
+
+def normalize_completion_details(
+    value: str | None,
+) -> str | None:
+
+    if value is None:
+        return None
+
+    value = value.strip()
+
+    return value or None
+
+
+def validate_completed_project(
+    *,
+    project_status: str,
+    completion_details: str | None,
+    start_date,
+    end_date,
+):
+    if project_status != "completed":
+        return
+
+    if end_date is None:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Completed project requires "
+                "a completion date."
+            ),
+        )
+
+    if end_date < start_date:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Completion date cannot "
+                "be before start date."
+            ),
+        )
+
+    if (
+        completion_details is None
+        or len(completion_details.strip()) < 5
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Completion details are required "
+                "before completing a project."
+            ),
+        )
+
+
+# =========================================
 # FIND PROJECT
 # =========================================
 
@@ -94,12 +151,27 @@ def create_project(
     current_user: User = Depends(require_admin),
 ):
 
-    project = Project(
-        **payload.model_dump(),
-        created_by=current_user.id,
-    )
-
     try:
+
+        data = payload.model_dump()
+
+        data["completion_details"] = (
+            normalize_completion_details(
+                data.get("completion_details")
+            )
+        )
+
+        validate_completed_project(
+            project_status=data["status"],
+            completion_details=data["completion_details"],
+            start_date=data["start_date"],
+            end_date=data["end_date"],
+        )
+
+        project = Project(
+            **data,
+            created_by=current_user.id,
+        )
 
         db.add(project)
 
@@ -117,7 +189,7 @@ def create_project(
 
 
 # =========================================
-# LIST ALL PROJECTS
+# LIST ALL PROJECTS (ADMIN)
 # =========================================
 
 @router.get(
@@ -210,9 +282,60 @@ def update_project(
             lock=True,
         )
 
-        for field, value in (
-            payload.model_dump().items()
-        ):
+        # Keep existing completion details
+        # when the field is not provided.
+
+        data = payload.model_dump(
+            exclude_unset=True
+        )
+
+        if "completion_details" in payload.model_fields_set:
+
+            data["completion_details"] = (
+                normalize_completion_details(
+                    payload.completion_details
+                )
+            )
+
+        else:
+
+            data["completion_details"] = (
+                project.completion_details
+            )
+
+        # Validate the resulting project state.
+
+        resulting_status = data.get(
+            "status",
+            project.status,
+        )
+
+        resulting_start_date = data.get(
+            "start_date",
+            project.start_date,
+        )
+
+        resulting_end_date = data.get(
+            "end_date",
+            project.end_date,
+        )
+
+        resulting_details = data.get(
+            "completion_details",
+            project.completion_details,
+        )
+
+        validate_completed_project(
+            project_status=resulting_status,
+            completion_details=resulting_details,
+            start_date=resulting_start_date,
+            end_date=resulting_end_date,
+        )
+
+        # Apply updates.
+
+        for field, value in data.items():
+
             setattr(
                 project,
                 field,
@@ -256,6 +379,24 @@ def update_project_status(
             lock=True,
         )
 
+        # Preserve existing completion details.
+
+        if "completion_details" in payload.model_fields_set:
+
+            completion_details = (
+                normalize_completion_details(
+                    payload.completion_details
+                )
+            )
+
+        else:
+
+            completion_details = (
+                project.completion_details
+            )
+
+        # Determine completion date.
+
         if payload.status == "completed":
 
             completion_date = (
@@ -264,36 +405,26 @@ def update_project_status(
                 or datetime.now(TIMEZONE).date()
             )
 
-            if completion_date < project.start_date:
-
-                raise HTTPException(
-                    status_code=422,
-                    detail=(
-                        "Completion date cannot "
-                        "be before start date."
-                    ),
-                )
-
-            project.end_date = completion_date
-
         else:
 
-            if (
-                payload.end_date is not None
-                and payload.end_date < project.start_date
-            ):
+            completion_date = payload.end_date
 
-                raise HTTPException(
-                    status_code=422,
-                    detail=(
-                        "End date cannot be "
-                        "before start date."
-                    ),
-                )
+        # Validate resulting project state.
 
-            project.end_date = payload.end_date
+        validate_completed_project(
+            project_status=payload.status,
+            completion_details=completion_details,
+            start_date=project.start_date,
+            end_date=completion_date,
+        )
 
         project.status = payload.status
+
+        project.end_date = completion_date
+
+        project.completion_details = (
+            completion_details
+        )
 
         db.commit()
 
