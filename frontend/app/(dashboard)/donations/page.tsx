@@ -70,7 +70,7 @@ const initialForm = {
   donorName: "",
   donorPhone: "",
   amount: "",
-  category: "general" as DonationCategory,
+  category: "community_development" as DonationCategory,
   paymentMethod: "cash" as PaymentMethod,
   transactionId: "",
   notes: "",
@@ -647,7 +647,7 @@ const [processingDonationId, setProcessingDonationId] =
 
       amount: normalizedAmount,
 
-      category: form.category,
+      category: "community_development",
 
       payment_method: form.paymentMethod,
 
@@ -1175,78 +1175,39 @@ const [processingDonationId, setProcessingDonationId] =
               </div>
 
 
-              {/* Category and Payment Method */}
+              {/* Payment Method */}
 
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div>
 
-                <div>
+                <label
+                  htmlFor="paymentMethod"
+                  className={labelClass}
+                >
+                  Payment Method
+                </label>
 
-                  <label
-                    htmlFor="category"
-                    className={labelClass}
-                  >
-                    Donation Category
-                  </label>
+                <select
+                  id="paymentMethod"
+                  value={form.paymentMethod}
+                  onChange={(event) =>
+                    handlePaymentChange(
+                      event.target
+                        .value as PaymentMethod,
+                    )
+                  }
+                  className={inputClass}
+                >
 
-                  <select
-                    id="category"
-                    value={form.category}
-                    onChange={(event) =>
-                      updateField(
-                        "category",
-                        event.target
-                          .value as DonationCategory,
-                      )
-                    }
-                    className={`${inputClass} font-bengali`}
-                  >
+                  {paymentMethods.map((method) => (
+                    <option
+                      key={method.value}
+                      value={method.value}
+                    >
+                      {method.label}
+                    </option>
+                  ))}
 
-                    {categories.map((category) => (
-                      <option
-                        key={category.value}
-                        value={category.value}
-                      >
-                        {category.label}
-                      </option>
-                    ))}
-
-                  </select>
-
-                </div>
-
-                <div>
-
-                  <label
-                    htmlFor="paymentMethod"
-                    className={labelClass}
-                  >
-                    Payment Method
-                  </label>
-
-                  <select
-                    id="paymentMethod"
-                    value={form.paymentMethod}
-                    onChange={(event) =>
-                      handlePaymentChange(
-                        event.target
-                          .value as PaymentMethod,
-                      )
-                    }
-                    className={inputClass}
-                  >
-
-                    {paymentMethods.map((method) => (
-                      <option
-                        key={method.value}
-                        value={method.value}
-                      >
-                        {method.label}
-                      </option>
-                    ))}
-
-                  </select>
-
-                </div>
+                </select>
 
               </div>
 

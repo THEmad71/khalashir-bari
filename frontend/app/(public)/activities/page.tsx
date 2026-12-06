@@ -30,11 +30,8 @@ const FILTERS: {
 ];
 
 export default function ActivitiesPage() {
-  const [projects, setProjects] =
-    useState<PublicProject[]>([]);
-
-  const [filter, setFilter] =
-    useState<FilterType>("all");
+  const [projects, setProjects] = useState<PublicProject[]>([]);
+  const [filter, setFilter] = useState<FilterType>("all");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -74,18 +71,15 @@ export default function ActivitiesPage() {
 
   const filteredProjects = projects.filter(
     (project) =>
-      filter === "all" ||
-      project.status === filter,
+      filter === "all" || project.status === filter,
   );
 
   return (
     <main>
-
-      {/* Page heading */}
+      {/* Page Heading */}
 
       <section className="bg-primary-deep text-white">
         <div className="mx-auto max-w-7xl px-5 py-12 sm:px-8 sm:py-16">
-
           <p className="text-sm font-semibold text-green-100">
             মানবিক ও সামাজিক উন্নয়ন
           </p>
@@ -98,16 +92,14 @@ export default function ActivitiesPage() {
             মানুষের কল্যাণে সংগঠনের চলমান ও সম্পন্ন
             কার্যক্রম সম্পর্কে জানুন।
           </p>
-
         </div>
       </section>
 
       <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
 
-        {/* Status filter */}
+        {/* Status Filters */}
 
         <div className="grid grid-cols-3 gap-1 rounded-2xl border border-border bg-white p-1.5">
-
           {FILTERS.map((item) => (
             <button
               key={item.value}
@@ -123,10 +115,9 @@ export default function ActivitiesPage() {
               {item.label}
             </button>
           ))}
-
         </div>
 
-        {/* Loading */}
+        {/* Loading State */}
 
         {loading ? (
           <p
@@ -137,6 +128,8 @@ export default function ActivitiesPage() {
           </p>
 
         ) : error ? (
+
+          /* Error State */
 
           <div
             role="alert"
@@ -155,8 +148,9 @@ export default function ActivitiesPage() {
 
         ) : filteredProjects.length === 0 ? (
 
-          <div className="rounded-2xl border border-dashed border-border bg-white p-10 text-center">
+          /* Empty State */
 
+          <div className="rounded-2xl border border-dashed border-border bg-white p-10 text-center">
             <h2 className="text-xl font-bold">
               কোনো কার্যক্রম পাওয়া যায়নি
             </h2>
@@ -164,24 +158,24 @@ export default function ActivitiesPage() {
             <p className="mt-2 text-muted-foreground">
               নতুন কার্যক্রম প্রকাশিত হলে এখানে দেখা যাবে।
             </p>
-
           </div>
 
         ) : (
 
-          <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          /* Project Cards */
 
+          <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {filteredProjects.map((project) => (
               <article
                 key={project.id}
                 className="flex min-w-0 flex-col rounded-2xl border border-border bg-white p-5 shadow-sm sm:p-6"
               >
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                {/* Category and Status */}
 
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-primary">
-                    {CATEGORIES[project.category] ||
-                      "অন্যান্য"}
+                    {CATEGORIES[project.category] || "অন্যান্য"}
                   </span>
 
                   <span
@@ -195,60 +189,76 @@ export default function ActivitiesPage() {
                       ? "চলমান"
                       : "সম্পন্ন"}
                   </span>
-
                 </div>
+
+                {/* Project Name */}
 
                 <h2 className="mt-4 break-words text-xl font-bold leading-relaxed text-primary-deep">
                   {project.name}
                 </h2>
 
+                {/* Project Description */}
+
                 <p className="mt-3 whitespace-pre-wrap break-words text-base leading-8 text-muted-foreground">
                   {project.description}
                 </p>
 
+                {/* Completion Details */}
+
+                {project.status === "completed" &&
+                  project.completion_details?.trim() && (
+                    <div className="mt-5 rounded-xl border border-primary/15 bg-primary-soft/40 p-4">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-white"
+                          aria-hidden="true"
+                        >
+                          ✓
+                        </span>
+
+                        <h3 className="font-bold text-primary-deep">
+                          কাজের সমাপ্তির বিবরণ
+                        </h3>
+                      </div>
+
+                      <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-foreground">
+                        {project.completion_details}
+                      </p>
+                    </div>
+                  )}
+
+                {/* Project Dates */}
+
                 <div className="mt-auto space-y-2 pt-5">
-
                   <div className="border-t border-border pt-4 text-sm">
-
                     <span className="text-muted-foreground">
                       শুরুর তারিখ:{" "}
                     </span>
 
                     <span className="font-semibold">
-                      {formatBanglaDate(
-                        project.start_date,
-                      )}
+                      {formatBanglaDate(project.start_date)}
                     </span>
-
                   </div>
 
                   {project.end_date && (
                     <p className="text-sm">
-
                       <span className="text-muted-foreground">
                         শেষের তারিখ:{" "}
                       </span>
 
                       <span className="font-semibold">
-                        {formatBanglaDate(
-                          project.end_date,
-                        )}
+                        {formatBanglaDate(project.end_date)}
                       </span>
-
                     </p>
                   )}
-
                 </div>
 
               </article>
             ))}
-
           </section>
-
         )}
 
       </div>
-
     </main>
   );
 }

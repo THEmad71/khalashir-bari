@@ -75,7 +75,7 @@ function formatMoney(value: string | number): string {
   const amount = Number(value);
 
   if (!Number.isFinite(amount)) {
-    return "৳0.00";
+    return "—";
   }
 
   return `৳${amount.toLocaleString("en-BD", {
@@ -183,19 +183,21 @@ export default function DashboardPage() {
       description: "Verified contributions",
       icon: "↓",
       accent: "bg-emerald-50 text-emerald-700",
-      value: formatMoney(
-        summary.donations.verified_amount,
-      ),
-      status: `${summary.donations.verified_count} verified donations`,
+      value: error
+        ? "Unavailable"
+        : formatMoney(summary.donations.verified_amount),
+      status: error
+        ? "Count unavailable"
+        : `${summary.donations.verified_count} verified donations`,
     },
     {
       title: "Total Expenses",
       description: "Posted organizational expenditure",
       icon: "↗",
       accent: "bg-amber-50 text-amber-700",
-      value: formatMoney(
-        summary.expenses.total_amount,
-      ),
+      value: error
+        ? "Unavailable"
+        : formatMoney(summary.expenses.total_amount),
       status: "Posted ledger transactions",
     },
     {
@@ -203,10 +205,14 @@ export default function DashboardPage() {
       description: "Current organizational funds",
       icon: "৳",
       accent: "bg-blue-50 text-blue-700",
-      value: formatMoney(
-        summary.organization_balance.total_available,
-      ),
-      status: "Cash + Mobile + Bank",
+      value: error
+        ? "Unavailable"
+        : summary.accounts_configured
+          ? formatMoney(summary.organization_balance.total_available)
+          : "Incomplete setup",
+      status: summary.accounts_configured
+        ? "Cash + Mobile + Bank"
+        : "Requires account configuration",
     },
     {
       title: "Active Projects",
@@ -338,7 +344,7 @@ export default function DashboardPage() {
 
                 <p className="mt-1 text-xs text-amber-700">
                   Missing accounts:{" "}
-                  {summary.missing_accounts.join(", ")}
+                  {summary.missing_accounts.join(", ") || "Unknown"}. The total available balance is hidden until all required accounts are configured.
                 </p>
               </div>
             )}
@@ -422,16 +428,19 @@ export default function DashboardPage() {
               {[
                 {
                   name: "Cash Balance",
+                  code: "ORG-CASH",
                   value: summary.organization_balance.cash,
                   icon: "৳",
                 },
                 {
                   name: "Mobile Banking",
+                  code: "ORG-MOBILE",
                   value: summary.organization_balance.mobile,
                   icon: "▣",
                 },
                 {
                   name: "Bank Balance",
+                  code: "ORG-BANK",
                   value: summary.organization_balance.bank,
                   icon: "▤",
                 },
@@ -454,7 +463,13 @@ export default function DashboardPage() {
                   </div>
 
                   <span className="text-sm font-bold tabular-nums text-[#18392c]">
-                    {loading ? "Loading..." : formatMoney(account.value)}
+                    {loading
+                      ? "Loading..."
+                      : error
+                        ? "Unavailable"
+                        : summary.missing_accounts.includes(account.code)
+                          ? "Not configured"
+                          : formatMoney(account.value)}
                   </span>
 
                 </div>
@@ -475,9 +490,11 @@ export default function DashboardPage() {
                   <span className="text-lg font-bold tabular-nums text-[#07583d]">
                     {loading
                       ? "Loading..."
-                      : formatMoney(
-                          summary.organization_balance.total_available,
-                        )}
+                      : error
+                        ? "Unavailable"
+                        : summary.accounts_configured
+                          ? formatMoney(summary.organization_balance.total_available)
+                          : "Incomplete setup"}
                   </span>
 
                 </div>
@@ -503,13 +520,17 @@ export default function DashboardPage() {
                   <p className="mt-2 text-lg font-bold text-amber-900">
                     {loading
                       ? "Loading..."
-                      : formatMoney(
-                          summary.donations.pending_amount,
-                        )}
+                      : error
+                        ? "Unavailable"
+                        : formatMoney(summary.donations.pending_amount)}
                   </p>
 
                   <p className="mt-1 text-[11px] text-amber-700">
-                    {summary.donations.pending_count} awaiting verification
+                    {loading
+                      ? "Loading donation count..."
+                      : error
+                        ? "Count unavailable"
+                        : `${summary.donations.pending_count} awaiting verification`}
                   </p>
 
                 </div>
@@ -523,13 +544,17 @@ export default function DashboardPage() {
                   <p className="mt-2 text-lg font-bold text-red-900">
                     {loading
                       ? "Loading..."
-                      : formatMoney(
-                          summary.donations.rejected_amount,
-                        )}
+                      : error
+                        ? "Unavailable"
+                        : formatMoney(summary.donations.rejected_amount)}
                   </p>
 
                   <p className="mt-1 text-[11px] text-red-700">
-                    {summary.donations.rejected_count} rejected records
+                    {loading
+                      ? "Loading donation count..."
+                      : error
+                        ? "Count unavailable"
+                        : `${summary.donations.rejected_count} rejected records`}
                   </p>
 
                 </div>
@@ -739,7 +764,14 @@ export default function DashboardPage() {
                 const parsedDate = new Date(activity.date);
                 const dateLabel = Number.isNaN(parsedDate.getTime())
                   ? activity.date
-                  : parsedDate.toLocaleString();
+                  : parsedDate.toLocaleString("en-GB", {
+                      timeZone: "Asia/Dhaka",
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    });
 
                 return (
                   <div
@@ -828,9 +860,8 @@ export default function DashboardPage() {
                 Khalashir Bari is committed to maintaining
                 transparent organizational and financial
                 records. Financial information is presented
-                using verified donations and posted ledger
-                transactions to support accountability and
-                public trust.
+                using verified donations and posted expenses
+                to support accountability and public trust.
               </p>
             </div>
 

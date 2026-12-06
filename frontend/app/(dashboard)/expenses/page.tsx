@@ -19,14 +19,6 @@ import { useAuth } from "@/components/auth/auth-context";
 import { ApiError } from "@/lib/api/client";
 import type { User } from "@/types/auth";
 
-const categories = [
-  ["general", "সাধারণ তহবিল"],
-  ["education", "শিক্ষা"],
-  ["health", "চিকিৎসা"],
-  ["relief", "ত্রাণ সহায়তা"],
-  ["community_development", "এলাকার উন্নয়ন"],
-  ["other", "অন্যান্য"],
-];
 
 const accounts = [
   ["ORG-CASH", "Organization Cash"],
@@ -49,7 +41,7 @@ function todayInDhaka() {
 function initialForm() {
   return {
     amount: "",
-    category: "general",
+    category: "community_development",
     payment_account: "ORG-CASH",
     description: "",
     expense_date: todayInDhaka(),
@@ -289,62 +281,31 @@ function ExpenseManagement() {
               />
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="account"
+                className="mb-2 block text-sm font-semibold"
+              >
+                Payment Account
+              </label>
 
-              <div>
-                <label
-                  htmlFor="category"
-                  className="mb-2 block text-sm font-semibold"
-                >
-                  Expense Category
-                </label>
-
-                <select
-                  id="category"
-                  value={form.category}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      category: e.target.value,
-                    })
-                  }
-                  className={inputClass}
-                >
-                  {categories.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="account"
-                  className="mb-2 block text-sm font-semibold"
-                >
-                  Payment Account
-                </label>
-
-                <select
-                  id="account"
-                  value={form.payment_account}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      payment_account: e.target.value,
-                    })
-                  }
-                  className={inputClass}
-                >
-                  {accounts.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
+              <select
+                id="account"
+                value={form.payment_account}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    payment_account: e.target.value,
+                  })
+                }
+                className={inputClass}
+              >
+                {accounts.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>
@@ -375,7 +336,7 @@ function ExpenseManagement() {
                 htmlFor="description"
                 className="mb-2 block text-sm font-semibold"
               >
-                Description
+                Expense Reason
               </label>
 
               <textarea
@@ -390,7 +351,7 @@ function ExpenseManagement() {
                 rows={3}
                 maxLength={1000}
                 required
-                placeholder="Expense details..."
+                placeholder="Describe why this expense was made..."
                 className={inputClass}
               />
             </div>
@@ -477,7 +438,6 @@ function ExpenseManagement() {
                     </h3>
 
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {expense.category}
                     </p>
                   </div>
 

@@ -59,6 +59,7 @@ function emptyForm(): ProjectCreate {
     end_date: null,
     status: "active",
     is_public: false,
+    completion_details: null,
   };
 }
 
@@ -110,6 +111,12 @@ function ProjectManagement() {
 
   const [busy, setBusy] = useState(false);
   const [showForm, setShowForm] = useState(false);
+
+  // Completion details are collected before changing an active project
+  // to completed, so the admin can publish a meaningful project outcome.
+  const [completionTarget, setCompletionTarget] =
+    useState<Project | null>(null);
+  const [completionDraft, setCompletionDraft] = useState("");
 
   const [editingId, setEditingId] =
     useState<string | null>(null);
@@ -198,6 +205,7 @@ function ProjectManagement() {
       end_date: project.end_date,
       status: project.status,
       is_public: project.is_public,
+      completion_details: project.completion_details,
     });
 
     setError("");
@@ -286,6 +294,20 @@ function ProjectManagement() {
       return;
     }
 
+    if (
+      payload.status === "completed" &&
+      (payload.completion_details ?? "").trim().length > 0 &&
+      (payload.completion_details ?? "").trim().length < 5
+    ) {
+      setError("Completion details must contain at least 5 characters.");
+      return;
+    }
+
+    payload.completion_details =
+      payload.status === "completed"
+        ? (payload.completion_details ?? "").trim() || null
+        : payload.completion_details;
+
     setBusy(true);
 
     try {
@@ -316,25 +338,26 @@ function ProjectManagement() {
   async function changeStatus(project: Project) {
     if (busy) return;
 
-    const nextStatus: ProjectStatus =
-      project.status === "active"
-        ? "completed"
-        : "active";
+    // Completing a project opens a simple form for its completion report.
+    if (project.status === "active") {
+      if (project.start_date > today()) {
+        setError(
+          "A project cannot be completed before its start date.",
+        );
+        return;
+      }
 
-    if (
-      nextStatus === "completed" &&
-      project.start_date > today()
-    ) {
-      setError(
-        "A project cannot be completed before its start date.",
-      );
+      setError("");
+      setSuccess("");
+      setCompletionTarget(project);
+      setCompletionDraft(project.completion_details ?? "");
       return;
     }
 
+    // Reopening a project does not erase its previously saved completion
+    // details. They remain available if the project is completed again.
     const confirmed = window.confirm(
-      nextStatus === "completed"
-        ? `Mark "${project.name}" as completed today?`
-        : `Reopen "${project.name}"?`,
+      `Reopen "${project.name}"?`,
     );
 
     if (!confirmed) return;
@@ -346,19 +369,59 @@ function ProjectManagement() {
     try {
       const result = await updateProjectStatus(
         project.id,
-        nextStatus,
-        nextStatus === "completed"
-          ? today()
-          : null,
+        "active",
+        null,
       );
 
       replaceProject(result);
-      setSuccess("Project status updated.");
+      setSuccess("Project reopened successfully.");
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function confirmProjectCompletion() {
+    if (!completionTarget || busy) return;
+
+    const details = completionDraft.trim();
+
+    if (details.length < 5) {
+      setError(
+        "Please add a short completion report (at least 5 characters).",
+      );
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const result = await updateProjectStatus(
+        completionTarget.id,
+        "completed",
+        today(),
+        details,
+      );
+
+      replaceProject(result);
+      setCompletionTarget(null);
+      setCompletionDraft("");
+      setSuccess("Project completed and details saved successfully.");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function cancelProjectCompletion() {
+    if (busy) return;
+    setCompletionTarget(null);
+    setCompletionDraft("");
+    setError("");
   }
 
   async function changeVisibility(project: Project) {
@@ -420,6 +483,7 @@ function ProjectManagement() {
     const matchesSearch =
       item.name.toLowerCase().includes(query) ||
       item.description.toLowerCase().includes(query) ||
+      (item.completion_details ?? "").toLowerCase().includes(query) ||
       CATEGORIES[item.category]
         .toLowerCase()
         .includes(query);
@@ -460,7 +524,7 @@ function ProjectManagement() {
 
           <button
             type="button"
-            disabled={busy || loading || !!loadError || showForm}
+            disabled={busy || loading || !!loadError || showForm || !!completionTarget}
             onClick={openCreateForm}
             className={`${primaryButton} w-full sm:w-auto`}
           >
@@ -597,6 +661,37 @@ function ProjectManagement() {
                   className={inputClass}
                 />
               </div>
+
+              {form.status === "completed" && (
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="project-completion-details"
+                    className="mb-2 block text-sm font-semibold"
+                  >
+                    Completion Details
+                  </label>
+
+                  <textarea
+                    id="project-completion-details"
+                    rows={5}
+                    maxLength={5000}
+                    minLength={5}
+                    value={form.completion_details ?? ""}
+                    onChange={(event) =>
+                      updateField(
+                        "completion_details",
+                        event.target.value || null,
+                      )
+                    }
+                    placeholder="Describe what was completed and the outcome for the community..."
+                    className={inputClass}
+                  />
+
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    This information will be shown publicly when the project is published.
+                  </p>
+                </div>
+              )}
 
               <div>
                 <label
@@ -752,6 +847,75 @@ function ProjectManagement() {
           </section>
         )}
 
+        {/* Complete project dialog */}
+
+        {completionTarget && (
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="completion-dialog-title"
+            className="rounded-2xl border border-primary/20 bg-white p-5 shadow-sm sm:p-6"
+          >
+            <h2
+              id="completion-dialog-title"
+              className="text-xl font-bold"
+            >
+              Complete Project
+            </h2>
+
+            <p className="mt-2 text-sm text-muted-foreground">
+              You are marking &quot;{completionTarget.name}&quot; as completed.
+              Add a short note explaining what was done.
+            </p>
+
+            <label
+              htmlFor="completion-report"
+              className="mb-2 mt-5 block text-sm font-semibold"
+            >
+              Completion Details
+            </label>
+
+            <textarea
+              id="completion-report"
+              rows={5}
+              minLength={5}
+              maxLength={5000}
+              required
+              autoFocus
+              value={completionDraft}
+              onChange={(event) =>
+                setCompletionDraft(event.target.value)
+              }
+              placeholder="For example: The mosque renovation work has been completed, including the roof repair and interior improvements."
+              className={inputClass}
+            />
+
+            <p className="mt-2 text-xs text-muted-foreground">
+              This note will appear on the public website if the project is published.
+            </p>
+
+            <div className="mt-5 flex flex-wrap gap-3">
+              <button
+                type="button"
+                disabled={busy || completionDraft.trim().length < 5}
+                onClick={confirmProjectCompletion}
+                className={primaryButton}
+              >
+                {busy ? "Saving..." : "Save and Complete"}
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={cancelProjectCompletion}
+                className={secondaryButton}
+              >
+                Cancel
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* Filters */}
 
         <section className="flex flex-wrap gap-3 rounded-2xl border border-border bg-white p-4 shadow-sm">
@@ -841,6 +1005,18 @@ function ProjectManagement() {
                 <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-7 text-muted-foreground">
                   {project.description}
                 </p>
+
+                {project.status === "completed" &&
+                  project.completion_details && (
+                    <div className="mt-4 rounded-xl border border-border bg-background p-4">
+                      <p className="text-sm font-semibold">
+                        Completion Details
+                      </p>
+                      <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-muted-foreground">
+                        {project.completion_details}
+                      </p>
+                    </div>
+                  )}
 
                 <div className="my-5 grid grid-cols-2 gap-3 rounded-xl bg-background p-4">
                   <div>

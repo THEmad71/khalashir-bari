@@ -25,6 +25,7 @@ export interface ProjectCreate {
   end_date: string | null;
   status: ProjectStatus;
   is_public: boolean;
+  completion_details: string | null;
 }
 
 export interface Project extends ProjectCreate {
@@ -104,10 +105,12 @@ export function updateProject(
   );
 }
 
+
 export function updateProjectStatus(
   id: string,
   status: ProjectStatus,
   endDate: string | null = null,
+  completionDetails?: string | null,
 ) {
   return csrfRequest<Project>(
     `${BASE}/${encodeURIComponent(id)}/status`,
@@ -115,6 +118,9 @@ export function updateProjectStatus(
     {
       status,
       end_date: endDate,
+      ...(completionDetails !== undefined
+        ? { completion_details: completionDetails }
+        : {}),
     },
   );
 }
